@@ -128,7 +128,7 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: sh scripts/build-both.sh
 
-      - name: Publish GitHub release
+      - name: Publish GitHub release (заметки на русском)
         if: steps.version.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -139,9 +139,31 @@ jobs:
           IPK="build/releases/octabox_${VERSION}_aarch64-3.10.ipk"
           DEB="build/releases/octabox_${VERSION}_amd64.deb"
           SUMS="build/releases/SHA256SUMS.txt"
+          # Заметки релиза по-русски: шапка и установка от нас, список
+          # изменений GitHub собирает автоматически по PR с прошлого тега.
+          PREV=$(gh release list --limit 30 --json tagName --jq '.[].tagName' | grep -v "^v${VERSION}$" | head -n 1)
+          DEFAULT_BRANCH=$(gh repo view --json defaultBranchRef --jq '.defaultBranchRef.name')
+          NOTES_FILE=$(mktemp)
+          {
+            echo "## Octabox $VERSION"
+            echo ""
+            echo "### Установка и обновление"
+            echo ""
+            echo "- Keenetic (Entware): \`opkg install octabox_${VERSION}_aarch64-3.10.ipk\`"
+            echo "- Ubuntu 24.04: \`sudo dpkg -i octabox_${VERSION}_amd64.deb\`"
+            echo "- Либо через веб-интерфейс: Настройки → Обновление → загрузить пакет."
+            echo ""
+            echo "### Изменения"
+            echo ""
+            PREV_ARGS=(-f target_branch="$DEFAULT_BRANCH")
+            if [ -n "$PREV" ]; then PREV_ARGS=(-f previous_tag_name="$PREV" -f target_branch="$DEFAULT_BRANCH"); fi
+            gh api "repos/${GITHUB_REPOSITORY}/releases/generate-notes" -f tag_name="$TAG" "${PREV_ARGS[@]}" --jq '.body' \
+              | sed -e "s/^## What's Changed$//" -e 's/^## New Contributors/**Новые участники**/' -e 's/\*\*Full Changelog\*\*:/**Полный список изменений**:/'
+          } > "$NOTES_FILE"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$IPK" "$DEB" "$SUMS" --clobber
+            gh release edit "$TAG" --notes-file "$NOTES_FILE"
           else
             gh release create "$TAG" "$IPK" "$DEB" "$SUMS" \
-              --title "Octabox $VERSION" --generate-notes
+              --title "Octabox $VERSION" --notes-file "$NOTES_FILE"
           fi
