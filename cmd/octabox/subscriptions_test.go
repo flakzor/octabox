@@ -173,7 +173,7 @@ func TestSubscriptionFetchBlocksLocal(t *testing.T) {
 func TestSubscriptionHTTPSResponse(t *testing.T) {
 	link := "vless://00000000-0000-4000-8000-000000000001@example.com:443#First"
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("User-Agent") != "octabox/1.0.0" {
+		if r.Header.Get("User-Agent") != "octabox/"+version {
 			t.Error("wrong user agent")
 		}
 		switch r.URL.Path {

@@ -1,0 +1,147 @@
+name: Release
+
+# A new version is published at a deterministic moment, without a manual
+# local build:
+#   * pushing a vX.Y.Z tag       -> build and publish that version now;
+#   * workflow_dispatch          -> build and publish on demand (button);
+#   * push to main / schedule    -> publish the version from main.go only
+#     if it has no release yet (no-op afterwards). The schedule below runs
+#     daily at 03:00 UTC; move the cron to change the publishing moment.
+# The version being published must equal `var version` in cmd/octabox/main.go.
+on:
+  push:
+    branches: [main]
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to publish (must match main.go; empty = from main.go)"
+        required: false
+        type: string
+  schedule:
+    - cron: "0 3 * * *"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve version and decide whether to publish
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -eu
+          MAIN_VERSION=$(sed -n 's/^var version = "\([^"]*\)"/\1/p' cmd/octabox/main.go)
+          FORCE=false
+          case "$GITHUB_EVENT_NAME" in
+            push)
+              if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+                VERSION=${GITHUB_REF_NAME#v}
+                FORCE=true
+              else
+                VERSION=$MAIN_VERSION
+              fi
+              ;;
+            workflow_dispatch)
+              VERSION=${INPUT_VERSION:-$MAIN_VERSION}
+              FORCE=true
+              ;;
+            schedule)
+              VERSION=$MAIN_VERSION
+              ;;
+            *)
+              VERSION=$MAIN_VERSION
+              ;;
+          esac
+          [ -n "$VERSION" ] || { echo "cannot determine version" >&2; exit 1; }
+          if [ "$VERSION" != "$MAIN_VERSION" ]; then
+            echo "version $VERSION does not match main.go ($MAIN_VERSION); bump 'var version' first" >&2
+            exit 1
+          fi
+          PUBLISH=true
+          if [ "$FORCE" = "false" ] && gh release view "v$VERSION" >/dev/null 2>&1; then
+            echo "Octabox $VERSION is already published; nothing to do."
+            PUBLISH=false
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "publish=$PUBLISH" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-go@v5
+        if: steps.version.outputs.publish == 'true'
+        with:
+          go-version-file: go.mod
+
+      - name: Check web bundle and run tests
+        if: steps.version.outputs.publish == 'true'
+        run: |
+          set -eu
+          sh scripts/build-web.sh --check
+          go vet ./...
+          go test ./...
+
+      - name: Fetch pinned cores from the previous release
+        if: steps.version.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -eu
+          # The cores do not change between panel releases; reuse the exact
+          # binaries shipped with the previous release and verify their
+          # SHA-256 (docs/CORE_BUILD.md). Update both hashes there and here
+          # when the core itself is rebuilt.
+          PREV=$(gh release list --limit 30 --json tagName --jq '.[].tagName' | grep -v "^v${VERSION}$" | head -n 1)
+          [ -n "$PREV" ] || { echo "no previous release to take cores from" >&2; exit 1; }
+          echo "taking cores from $PREV"
+          rm -rf cores-prev && mkdir -p cores-prev build packaging/data/opt/libexec/octabox
+          gh release download "$PREV" \
+            --pattern 'octabox_*_aarch64-3.10.ipk' \
+            --pattern 'octabox_*_amd64.deb' \
+            --dir cores-prev
+          TMP=$(mktemp -d)
+          IPK=$(ls cores-prev/*.ipk)
+          tar -xzf "$IPK" -C "$TMP"
+          tar -xzf "$TMP/data.tar.gz" -C "$TMP" ./opt/libexec/octabox/sing-box-extended
+          install -m 0755 "$TMP/opt/libexec/octabox/sing-box-extended" \
+            packaging/data/opt/libexec/octabox/sing-box-extended
+          echo "5285bc60fca48f752d2c434cdcbd53b5c82e396f2cdcbb4e58de57e78aee77be  packaging/data/opt/libexec/octabox/sing-box-extended" | sha256sum -c -
+          DEB=$(ls cores-prev/*.deb)
+          dpkg-deb -x "$DEB" "$TMP/deb"
+          install -m 0755 "$TMP/deb/usr/libexec/octabox/sing-box-extended" \
+            build/sing-box-ubuntu-amd64
+          echo "a85792a975f8b221a6c75317b5f1e8c77ece695c7032272ac57b09db34b260f1  build/sing-box-ubuntu-amd64" | sha256sum -c -
+
+      - name: Build packages
+        if: steps.version.outputs.publish == 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: sh scripts/build-both.sh
+
+      - name: Publish GitHub release
+        if: steps.version.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -eu
+          TAG="v$VERSION"
+          IPK="build/releases/octabox_${VERSION}_aarch64-3.10.ipk"
+          DEB="build/releases/octabox_${VERSION}_amd64.deb"
+          SUMS="build/releases/SHA256SUMS.txt"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$IPK" "$DEB" "$SUMS" --clobber
+          else
+            gh release create "$TAG" "$IPK" "$DEB" "$SUMS" \
+              --title "Octabox $VERSION" --generate-notes
+          fi
