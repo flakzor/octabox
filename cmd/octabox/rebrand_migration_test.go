@@ -174,7 +174,7 @@ func TestEmbeddedOctaboxBrandingAndFavicon(t *testing.T) {
 	rec2 := httptest.NewRecorder()
 	h.ServeHTTP(rec2, req2)
 	body := rec2.Body.String()
-	for _, want := range []string{"<title>Octabox</title>", `href="/favicon.svg"`, "octaLoginE", "octaSetupE", "octaSideE", "octaTopE"} {
+	for _, want := range []string{"<title>Octabox</title>", `href="/favicon.svg?v=` + version + `"`, "octaLoginE", "octaSetupE", "octaSideE", "octaTopE"} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("index.html missing %q", want)
 		}
