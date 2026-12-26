@@ -12,7 +12,7 @@
 
 ## Сборка статического Linux/arm64 ядра (Keenetic)
 
-Распакуйте `octabox-core-source-1.0.6.tar.gz` в корень репозитория (появится каталог `third_party/`). Сборка проверялась с Go 1.26.4, `clang`/`lld` 22 и тулчейном `aarch64-linux-musl`:
+Распакуйте `octabox-core-source-1.0.7.tar.gz` в корень репозитория (появится каталог `third_party/`). Сборка проверялась с Go 1.26.4, `clang`/`lld` 22 и тулчейном `aarch64-linux-musl`:
 
 ```sh
 cd third_party/sing-box-extended

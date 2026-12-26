@@ -297,6 +297,7 @@ function fillEditFields(p){
  if(p.trusttunnel){const x='trusttunnel.';add(x+'server','Server');add(x+'port','Port','number');add(x+'username','Username');add(x+'password','Password','password');add(x+'sni','SNI');add(x+'certificate','CA Certificate (PEM)','textarea');add(x+'insecure','Skip certificate verification','select',[['','Default / false'],['true','True'],['false','False']]);add(x+'antiDpi','TLS Fragment (Anti-DPI)','select',[['false','Off'],['true','On']]);add(x+'healthCheck','Health Check','select',[['true','On (default)'],['false','Off']]);add(x+'quic','QUIC / HTTP/3','select',[['false','Off (HTTP/2)'],['true','On (HTTP/3)']]);add(x+'congestionController','QUIC Congestion Control','select',[['','Default'],['bbr','BBR'],['cubic','CUBIC'],['reno','Reno']]);add(x+'cwnd','QUIC CWND','number');add(x+'disablePathMtuDiscovery','Disable Path MTU Discovery','select',[['false','Off'],['true','On']]);add(x+'multiplexEnabled','Multiplex','select',[['false','Default / off'],['true','On']]);add(x+'multiplexMaxConnections','Multiplex max connections','number');add(x+'multiplexMinStreams','Multiplex min streams','number');add(x+'multiplexMaxStreams','Multiplex max streams','number');}
  const get=(obj,path)=>path.split('.').reduce((o,k)=>o?.[k],obj);
  f.innerHTML=defs.map(d=>{const raw=get(p,d.key);const v=d.key==='mieru.mtu'&&raw===0?'':d.key==='naive.extraHeadersText'?Object.entries(p.naive.extraHeaders||{}).map(([k,v])=>k+': '+v).join('\n'):d.key==='trusttunnel.healthCheck'?(raw===false?'false':'true'):(['naive.udpOverTcp','naive.quic','trusttunnel.quic','trusttunnel.antiDpi','trusttunnel.disablePathMtuDiscovery','trusttunnel.multiplexEnabled','tuic.insecure','tuic.zeroRttHandshake'].includes(d.key)?(raw===true?'true':'false'):raw);if(d.type==='select'||d.type==='binding'){let options=d.type==='binding'?(p.mieru.bindings||[]).map((b,i)=>[String(i),`${b.protocol} · ${b.port}`]):d.options;options=options.map(x=>Array.isArray(x)?x:[x,x||'По умолчанию']);const selected=d.key.endsWith('.support-x25519mlkem768')&&v==='1'?'true':d.key.endsWith('.support-x25519mlkem768')&&v==='0'?'false':(d.key==='mieru.multiplexing'&&v==='MULTIPLEXING_DEFAULT')||(d.key==='mieru.handshakeMode'&&v==='HANDSHAKE_DEFAULT')?'':String(v??'');if(selected&&!options.some(x=>x[0]===selected))options.unshift([selected,selected+(d.key.startsWith('mieru.')?' (unknown)':' (неизвестное значение)')]);return `<label>${esc(d.label)}<select data-key="${d.key}">${options.map(([a,b])=>`<option value="${esc(a)}" ${a===selected?'selected':''}>${esc(b)}</option>`).join('')}</select></label>`;}if(d.type==='textarea')return `<label>${esc(d.label)}<textarea data-key="${d.key}" rows="3">${esc(v??'')}</textarea></label>`;return `<label>${esc(d.label)}<input data-key="${d.key}" type="${d.type}" value="${esc(v??'')}"></label>`;}).join('');
+ decoratePasswordInputs(f);
  f.querySelectorAll('[data-key]').forEach(input=>input.addEventListener('change',()=>{
  if(input.dataset.key==='naive.extraHeadersText'){const headers={};let problem='';for(const line of input.value.split('\n')){if(!line.trim())continue;const i=line.indexOf(':');const key=line.slice(0,i).trim();if(i<1||!/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(key)||/[\r\n]/.test(line)){problem='Одна строка: Header: value';break}headers[key]=line.slice(i+1).trim()}input.setCustomValidity(problem);if(!problem)p.naive.extraHeaders=headers;return;}
  const path=input.dataset.key.split('.');let obj=p;for(let i=0;i<path.length-1;i++){if(!obj[path[i]])obj[path[i]]={};obj=obj[path[i]];}
@@ -1053,9 +1054,32 @@ return Object.freeze({monitorVisible,monitorBytes,renderSavedBindings,monitorDra
 }
 const monitorUI=createMonitorUI({$,apiLive,esc,fmtTime,liveCache,liveReady,liveRecent,setHTML,setText,moveNodePreservingFocus,syncMonitorNode,syncFragmentHTML,panelOrderedItems,applyPanelOrder,getState:()=>state,getLiveGeneration:()=>liveRuntime.generation(),getInboundUI:()=>inboundUI,getOpenSelect:()=>panelSelectUI.getOpenSelect(),getLogUI:()=>logUI});
 const {monitorVisible,monitorBytes,renderSavedBindings,monitorDraw,loadMonitor,resetMonitor}=monitorUI;
+// Password fields get an eye toggle at the right edge: the input is wrapped
+// in a relative span and a button flips password/text without submitting.
+const passwordEyeSVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
+const passwordEyeOffSVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
+function decoratePasswordInputs(root){
+ (root||document).querySelectorAll('input[type="password"]:not([data-eye])').forEach(input=>{
+  input.dataset.eye='1';
+  const wrap=document.createElement('span');wrap.className='password-wrap';
+  input.parentNode.insertBefore(wrap,input);wrap.appendChild(input);
+  const button=document.createElement('button');
+  button.type='button';button.className='password-eye';button.innerHTML=passwordEyeSVG;
+  button.setAttribute('aria-label','Показать пароль');button.setAttribute('aria-pressed','false');
+  button.addEventListener('click',()=>{
+   const show=input.type==='password';
+   input.type=show?'text':'password';
+   button.innerHTML=show?passwordEyeOffSVG:passwordEyeSVG;
+   button.setAttribute('aria-pressed',String(show));
+   button.setAttribute('aria-label',show?'Скрыть пароль':'Показать пароль');
+  });
+  wrap.appendChild(button);
+ });
+}
 document.addEventListener('DOMContentLoaded',async()=>{
   $('sessionPendingDismiss').onclick=()=>stateCoordinator.acknowledgeUncertain();
   initPanelDisplay();
+  decoratePasswordInputs(document);
   geoUI.init();
   clientUI.init();
   subscriptionUI.init();
@@ -1077,7 +1101,7 @@ document.addEventListener('DOMContentLoaded',async()=>{
   $('setupForm').onsubmit=async e=>{
     e.preventDefault();if(setupPending)return;
     const password=$('setupPassword').value,confirm=$('setupConfirm').value,n=new TextEncoder().encode(password).length,error=$('setupError');error.textContent='';
-    if(n<12||n>72){error.textContent='Пароль должен содержать от 12 до 72 байт.';return}if(password!==confirm){error.textContent='Пароли не совпадают.';return}
+    if(n<8||n>72){error.textContent='Пароль должен содержать от 8 до 72 байт.';return}if(password!==confirm){error.textContent='Пароли не совпадают.';return}
     setupPending=true;const started=stateCoordinator.session(),controls=[$('setupSubmit'),$('setupPassword'),$('setupConfirm')];controls.forEach(c=>c.disabled=true);
     try{
       try{await api('/api/setup',{method:'POST',body:JSON.stringify({password,confirm})})}catch(err){
@@ -1144,7 +1168,7 @@ document.addEventListener('DOMContentLoaded',async()=>{
   $('changePasswordForm').onsubmit=async e=>{
     e.preventDefault();if(passwordChangePending)return;
     const current=$('currentPassword').value,password=$('newPassword').value,confirm=$('confirmPassword').value,error=$('changePasswordError'),n=new TextEncoder().encode(password).length;error.textContent='';
-    if(n<12||n>72){error.textContent='Новый пароль должен содержать от 12 до 72 байт.';return}if(password!==confirm){error.textContent='Новые пароли не совпадают.';return}
+    if(n<8||n>72){error.textContent='Новый пароль должен содержать от 8 до 72 байт.';return}if(password!==confirm){error.textContent='Новые пароли не совпадают.';return}
     const session=stateCoordinator.session(),controls=[$('currentPassword'),$('newPassword'),$('confirmPassword'),$('changePasswordSubmit')];passwordChangePending=true;controls.forEach(c=>c.disabled=true);
     try{
       await api('/api/change-password',{method:'POST',body:JSON.stringify({current,password,confirm})});

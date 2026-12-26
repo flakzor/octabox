@@ -60,6 +60,7 @@ func TestChangePasswordAndRevokeAllSessions(t *testing.T) {
 		{c1, "old-password-123", "new-password-456", "new-password-456", "", "text/plain", 415},
 		{c1, "bad", "new-password-456", "new-password-456", "", "application/json", 403},
 		{c1, "old-password-123", "short", "short", "", "application/json", 400},
+		{c1, "old-password-123", "1234567", "1234567", "", "application/json", 400},
 		{c1, "old-password-123", "new-password-456", "does-not-match", "", "application/json", 400},
 	} {
 		if code := send(tc.c, tc.cur, tc.p, tc.confirm, tc.origin, tc.ct); code != tc.want {
@@ -134,5 +135,48 @@ func TestPasswordLockAcrossInstances(t *testing.T) {
 		}
 	case <-time.After(3 * time.Second):
 		t.Fatal("lock did not release")
+	}
+}
+
+func TestChangePasswordMinLength8(t *testing.T) {
+	dir := t.TempDir()
+	a := &App{store: NewStore(dir)}
+	hash, _ := bcrypt.GenerateFromPassword([]byte("old-password-123"), bcrypt.MinCost)
+	if err := os.WriteFile(a.passwordFile(), hash, 0600); err != nil {
+		t.Fatal(err)
+	}
+	login := func(password string) (*http.Cookie, int) {
+		data, _ := json.Marshal(map[string]string{"password": password})
+		req := httptest.NewRequest("POST", "http://router:9090/api/login", bytes.NewReader(data))
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		a.routes().ServeHTTP(w, req)
+		if cookies := w.Result().Cookies(); len(cookies) > 0 {
+			return cookies[0], w.Code
+		}
+		return nil, w.Code
+	}
+	change := func(cookie *http.Cookie, current, password string) int {
+		data, _ := json.Marshal(map[string]string{"current": current, "password": password, "confirm": password})
+		req := httptest.NewRequest("POST", "http://router:9090/api/change-password", bytes.NewReader(data))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Origin", "http://router:9090")
+		req.AddCookie(cookie)
+		w := httptest.NewRecorder()
+		a.routes().ServeHTTP(w, req)
+		return w.Code
+	}
+	cookie, code := login("old-password-123")
+	if cookie == nil {
+		t.Fatal("login failed", code)
+	}
+	if code := change(cookie, "old-password-123", "1234567"); code != 400 {
+		t.Fatal("7-char new password accepted", code)
+	}
+	if code := change(cookie, "old-password-123", "newpass8"); code != 200 {
+		t.Fatal("8-char new password rejected", code)
+	}
+	if newCookie, code := login("newpass8"); newCookie == nil || code != 200 {
+		t.Fatal("login with new 8-char password failed", code)
 	}
 }
