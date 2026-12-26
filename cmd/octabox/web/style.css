@@ -499,7 +499,7 @@ dialog.confirm-modal{position:fixed;inset:0;width:100%;height:100%;max-width:non
 
 /* Align the route arrow to the text baseline (not the taller badges),
    then nudge down: the arrow glyph sits above the cap center. */
-#tab-status .route-path .route-arrow{margin-bottom:0;line-height:1;align-self:baseline;transform:translateY(6px)}
+#tab-status .route-path .route-arrow{margin-bottom:0;line-height:1;align-self:baseline;transform:translateY(7px)}
 
 /* Reserve space for freshness so group and inbound cards do not shift. */
 .runtime-freshness{min-height:1.5em;margin:0 0 5px;font-size:11px;line-height:1.4;color:#586a81;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}

@@ -46,7 +46,7 @@ func TestPasswordMinLengthAndEye107(t *testing.T) {
 		}
 	}
 	for _, want := range []string{
-		"#tab-status .route-path .route-arrow{margin-bottom:0;line-height:1;align-self:baseline;transform:translateY(6px)}",
+		"#tab-status .route-path .route-arrow{margin-bottom:0;line-height:1;align-self:baseline;transform:translateY(7px)}",
 		".password-wrap>input{padding-right:46px}",
 		".password-wrap>button.password-eye{position:absolute",
 		".password-wrap>button.password-eye:hover{",
@@ -59,6 +59,7 @@ func TestPasswordMinLengthAndEye107(t *testing.T) {
 		".route-arrow{margin-bottom:0;line-height:1;transform:translateY(-2px)}",
 		".route-arrow{margin-bottom:0;line-height:1;transform:translateY(2px)}",
 		".route-arrow{margin-bottom:0;line-height:1;align-self:baseline;transform:translateY(3px)}",
+		".route-arrow{margin-bottom:0;line-height:1;align-self:baseline;transform:translateY(6px)}",
 		".route-arrow svg{",
 		".monitor-arrow svg{",
 	} {
