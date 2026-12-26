@@ -26,7 +26,7 @@ import (
 	"time"
 )
 
-var version = "1.0.12"
+var version = "1.0.13"
 
 //go:embed web
 var webFS embed.FS
