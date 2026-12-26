@@ -28,6 +28,8 @@ func TestSortRoutesButtonWiredToPanelDisplay(t *testing.T) {
 		"routes:'.route-row'",
 		"'subscriptions','routes'",
 		"routes:'Routes'",
+		"sort-chosen',!!sort",
+		"sort-dragging',!!sort",
 	} {
 		if !strings.Contains(tail, want) {
 			t.Errorf("app-tail.js: panel display ordering is missing %q", want)
@@ -36,6 +38,7 @@ func TestSortRoutesButtonWiredToPanelDisplay(t *testing.T) {
 	monitor := read("../../ui-src/monitor.js")
 	for _, want := range []string{
 		"panelOrderedItems('routes'",
+		"applyPanelOrder('routes')",
 		`data-route-id="${esc(v.id)}"`,
 	} {
 		if !strings.Contains(monitor, want) {

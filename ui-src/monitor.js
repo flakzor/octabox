@@ -1,5 +1,5 @@
 // The monitor owns its snapshot, timer and request generations.
-function createMonitorUI({$,apiLive,esc,fmtTime,liveCache,liveReady,liveRecent,setHTML,setText,moveNodePreservingFocus,syncMonitorNode,syncFragmentHTML,panelOrderedItems,getState,getLiveGeneration,getInboundUI,getOpenSelect,getLogUI}){
+function createMonitorUI({$,apiLive,esc,fmtTime,liveCache,liveReady,liveRecent,setHTML,setText,moveNodePreservingFocus,syncMonitorNode,syncFragmentHTML,panelOrderedItems,applyPanelOrder,getState,getLiveGeneration,getInboundUI,getOpenSelect,getLogUI}){
 // Read-only connection monitor. Rates are deltas, not active probes.
 let monitorSnapshot=null,monitorPrevious=null,monitorInflight=false,monitorEpoch=0,monitorPage=0,monitorShowingCached=false,monitorFailed=false,monitorQuickTimer=null;
 const MONITOR_PAGE_SIZE=50;
@@ -33,7 +33,7 @@ function renderSavedBindings(){
   const keys=next.map(row=>row.querySelector('[data-route-in]')?.dataset.routeIn);
   if(keys.some(key=>!key)||new Set(keys).size!==keys.length){root.innerHTML=html}
   else{for(let i=0;i<next.length;i++){const key=keys[i],candidate=next[i];let node=existing.get(key);if(node){syncMonitorNode(node,candidate);existing.delete(key)}else node=candidate;const current=root.children[i];if(current!==node)moveNodePreservingFocus(root,node,current||null)}for(const node of existing.values())node.remove();while(root.children.length>next.length)root.lastElementChild.remove()}
-  root._routeHTML=html;
+  applyPanelOrder('routes');root._routeHTML=html;
  }
 }
 function renderLatestBinding(s){
@@ -89,5 +89,5 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)resetMonito
 
 return Object.freeze({monitorVisible,monitorBytes,renderSavedBindings,monitorDraw,loadMonitor,resetMonitor,isCached:()=>monitorShowingCached,hasSnapshot:()=>!!monitorSnapshot,getCloseTarget:id=>{const c=monitorSnapshot?.connections?.find(x=>x.id===id),coreId=monitorSnapshot?.coreId;return c&&coreId?{coreId,host:c.metadata?.host||c.metadata?.destinationIP||'соединение'}:null},resetPage:()=>{monitorPage=0},previousPage:()=>{monitorPage=Math.max(0,monitorPage-1)},nextPage:()=>{monitorPage++},invalidateSamples:()=>{monitorEpoch++;monitorPrevious=null},showCached:entry=>{monitorSnapshot={...entry.data,_rates:null};monitorShowingCached=true;monitorDraw()}});
 }
-const monitorUI=createMonitorUI({$,apiLive,esc,fmtTime,liveCache,liveReady,liveRecent,setHTML,setText,moveNodePreservingFocus,syncMonitorNode,syncFragmentHTML,panelOrderedItems,getState:()=>state,getLiveGeneration:()=>liveRuntime.generation(),getInboundUI:()=>inboundUI,getOpenSelect:()=>panelSelectUI.getOpenSelect(),getLogUI:()=>logUI});
+const monitorUI=createMonitorUI({$,apiLive,esc,fmtTime,liveCache,liveReady,liveRecent,setHTML,setText,moveNodePreservingFocus,syncMonitorNode,syncFragmentHTML,panelOrderedItems,applyPanelOrder,getState:()=>state,getLiveGeneration:()=>liveRuntime.generation(),getInboundUI:()=>inboundUI,getOpenSelect:()=>panelSelectUI.getOpenSelect(),getLogUI:()=>logUI});
 const {monitorVisible,monitorBytes,renderSavedBindings,monitorDraw,loadMonitor,resetMonitor}=monitorUI;
