@@ -1,0 +1,20 @@
+#!/bin/sh
+# FD 3 keeps the update lock. Runs detached from the stopping web process.
+umask 077
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+DIR=/var/lib/octabox-update
+PACKAGE="$DIR/pending.deb"
+STATUS="$DIR/status.json"
+LOG="$DIR/install.log"
+cd "$DIR" || exit 1
+printf '{"status":"installing"}\n' > "$STATUS.tmp" && mv "$STATUS.tmp" "$STATUS"
+sleep 3
+export DEBIAN_FRONTEND=noninteractive
+if dpkg -i "$PACKAGE" >"$LOG" 2>&1; then
+    printf '{"status":"succeeded"}\n' > "$STATUS.tmp" && mv "$STATUS.tmp" "$STATUS"
+    rm -f "$PACKAGE" "$DIR/pending.json"
+else
+    printf '{"status":"failed"}\n' > "$STATUS.tmp" && mv "$STATUS.tmp" "$STATUS"
+fi
+exit 0

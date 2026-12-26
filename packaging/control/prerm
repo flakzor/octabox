@@ -1,0 +1,11 @@
+#!/bin/sh
+[ -n "$IPKG_INSTROOT" ] && exit 0
+if [ -x /opt/etc/init.d/octabox ]; then
+    /opt/etc/init.d/octabox stop >/dev/null 2>&1 || true
+fi
+for link in /opt/etc/init.d/S99octabox; do
+    if [ -L "$link" ] && [ "$(readlink "$link")" = /opt/etc/init.d/octabox ]; then
+        rm -f "$link"
+    fi
+done
+exit 0

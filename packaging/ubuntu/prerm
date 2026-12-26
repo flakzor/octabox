@@ -1,0 +1,13 @@
+#!/bin/sh
+set -e
+if command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
+ case "$1" in
+  upgrade)
+   if systemctl is-active --quiet octabox.service; then : > /run/octabox-upgrade-active; else rm -f /run/octabox-upgrade-active; fi
+   systemctl stop octabox.service || { echo 'ERROR: service did not stop' >&2; exit 1; } ;;
+  remove|deconfigure)
+   rm -f /run/octabox-upgrade-active
+   systemctl stop octabox.service || { echo 'ERROR: service did not stop' >&2; exit 1; } ;;
+ esac
+fi
+exit 0

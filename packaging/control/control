@@ -1,0 +1,13 @@
+Package: octabox
+Version: 1.0.0
+Depends: libc
+Section: net
+Priority: optional
+Homepage: https://github.com/flakzor/octabox
+Architecture: aarch64-3.10
+Maintainer: local
+Description: Octabox — 8-protocol sing-box-extended tunnel manager with web UI for Keenetic
+ Provides VLESS, Trojan, AnyTLS, TUIC, Hysteria2, Mieru, NaiveProxy and TrustTunnel,
+ TUN and SOCKS5 inbounds, profile share-link import/export, inbound to
+ outbound mapping, and a web interface. Includes a static musl build of
+ sing-box-extended (with_naive_outbound and with_trusttunnel).

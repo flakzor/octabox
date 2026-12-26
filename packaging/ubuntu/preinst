@@ -1,0 +1,24 @@
+#!/bin/sh
+set -e
+umask 077
+mkdir -p /etc/octabox /run
+chmod 0700 /etc/octabox
+rm -f /run/octabox-migrated-from-sbx
+if [ ! -e /etc/octabox/settings.json ] && [ ! -e /etc/octabox/password.hash ] && [ ! -e /etc/octabox/profiles.json ]; then
+ OLD_DIR=/etc/sbx-panel
+ if [ -d "$OLD_DIR" ] && [ ! -L "$OLD_DIR" ] && { [ -e "$OLD_DIR/settings.json" ] || [ -e "$OLD_DIR/password.hash" ] || [ -e "$OLD_DIR/profiles.json" ]; }; then
+  if command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
+   systemctl stop sbx-panel.service >/dev/null 2>&1 || true
+   systemctl disable sbx-panel.service >/dev/null 2>&1 || true
+  fi
+  for file in settings.json profiles.json password.hash token clients.json; do
+   src="$OLD_DIR/$file"
+   dst="/etc/octabox/$file"
+   if [ -f "$src" ] && [ ! -L "$src" ] && [ ! -e "$dst" ]; then
+    cp -p "$src" "$dst" && chmod 0600 "$dst"
+   fi
+  done
+  : > /run/octabox-migrated-from-sbx
+ fi
+fi
+exit 0

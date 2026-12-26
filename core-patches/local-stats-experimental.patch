@@ -1,0 +1,100 @@
+--- a/experimental/v2rayapi/server.go
++++ b/experimental/v2rayapi/server.go
+@@ -1,9 +1,15 @@
+ package v2rayapi
+ 
+ import (
++	"encoding/json"
+ 	"errors"
+ 	"net"
+ 	"net/http"
++	"os"
++	"path/filepath"
++	"strings"
++	"syscall"
++	"time"
+ 
+ 	"github.com/sagernet/sing-box/adapter"
+ 	"github.com/sagernet/sing-box/experimental"
+@@ -28,6 +34,7 @@
+ 	listen       string
+ 	grpcServer   *grpc.Server
+ 	statsService *StatsService
++	localServer  *http.Server
+ }
+ 
+ func NewServer(logger log.Logger, options option.V2RayAPIOptions) (adapter.V2RayServer, error) {
+@@ -54,9 +61,19 @@
+ 	case adapter.StartStateInitialize:
+ 		scope.Add(func() error {
+ 			s.grpcServer.Stop()
++			if s.localServer != nil {
++				_ = s.localServer.Close()
++			}
+ 			return nil
+ 		})
+ 	case adapter.StartStatePostStart:
++		if strings.HasPrefix(s.listen, "unix:") {
++			// Statistics are optional: any failure here must not abort proxy startup.
++			if err := s.startLocalStats(strings.TrimPrefix(s.listen, "unix:")); err != nil {
++				s.logger.Error("local statistics unavailable: ", err)
++			}
++			return nil
++		}
+ 		listener, err := net.Listen(M.NetworkFromNetAddr(N.NetworkTCP, M.ParseSocksaddr(s.listen).Addr), s.listen)
+ 		if err != nil {
+ 			return err
+@@ -75,3 +92,53 @@
+ func (s *Server) StatsService() adapter.ConnectionTracker {
+ 	return s.statsService
+ }
++
++// startLocalStats serves a read-only snapshot on a socket inside a private,
++// caller-created directory. The directory is deliberately not created here.
++func (s *Server) startLocalStats(path string) error {
++	if s.statsService == nil {
++		return errors.New("statistics disabled")
++	}
++	if !filepath.IsAbs(path) {
++		return errors.New("socket path is not absolute")
++	}
++	dir := filepath.Dir(path)
++	st, err := os.Lstat(dir)
++	if err != nil {
++		return err
++	}
++	if !st.IsDir() || st.Mode().Perm() != 0700 {
++		return errors.New("statistics directory must have mode 0700")
++	}
++	if sys, ok := st.Sys().(*syscall.Stat_t); !ok || int(sys.Uid) != os.Geteuid() {
++		return errors.New("statistics directory owner mismatch")
++	}
++	ln, err := net.Listen("unix", path)
++	if err != nil {
++		return err
++	}
++	if err = os.Chmod(path, 0600); err != nil {
++		_ = ln.Close()
++		return err
++	}
++	mux := http.NewServeMux()
++	mux.HandleFunc("/stats", func(w http.ResponseWriter, r *http.Request) {
++		if r.Method != http.MethodGet {
++			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
++			return
++		}
++		result, err := s.statsService.QueryStats(r.Context(), &QueryStatsRequest{})
++		if err != nil {
++			http.Error(w, "unavailable", http.StatusServiceUnavailable)
++			return
++		}
++		w.Header().Set("Content-Type", "application/json")
++		_ = json.NewEncoder(w).Encode(struct {
++			Version int     `json:"version"`
++			Stat    []*Stat `json:"stat"`
++		}{Version: 1, Stat: result.Stat})
++	})
++	s.localServer = &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
++	go func() { _ = s.localServer.Serve(ln) }()
++	return nil
++}

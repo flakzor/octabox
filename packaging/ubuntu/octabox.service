@@ -1,0 +1,25 @@
+[Unit]
+Description=Octabox (8-protocol SOCKS5 and outbound manager)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=root
+UMask=0077
+RuntimeDirectory=octabox
+RuntimeDirectoryMode=0700
+LogsDirectory=octabox
+LogsDirectoryMode=0700
+ExecStartPre=/usr/sbin/octabox -config-dir /etc/octabox -stop-orphan-core
+ExecStart=/usr/sbin/octabox -config-dir /etc/octabox
+ExecStopPost=/usr/sbin/octabox -config-dir /etc/octabox -stop-orphan-core
+# The authenticated update worker must survive the web process stopping during dpkg.
+# ExecStopPost verifies and stops the supervised core after abnormal termination.
+KillMode=process
+TimeoutStopSec=20
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

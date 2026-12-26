@@ -1,0 +1,26 @@
+#!/bin/sh
+set -e
+umask 077
+mkdir -p /etc/octabox /var/log/octabox /var/lib/octabox-update
+chmod 0700 /etc/octabox /var/log/octabox /var/lib/octabox-update
+for file in settings.json profiles.json config.json password.hash token; do
+ p="/etc/octabox/$file"
+ if [ -L "$p" ]; then echo "Refusing symlink $p" >&2; exit 1; fi
+ if [ -e "$p" ]; then chmod 0600 "$p"; fi
+done
+if [ "$1" = configure ] && command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
+ systemctl daemon-reload
+ if [ -z "${2:-}" ]; then
+  systemctl enable octabox.service || echo 'WARNING: could not enable service' >&2
+  systemctl start octabox.service || echo 'WARNING: could not start service' >&2
+ elif [ -e /run/octabox-upgrade-active ]; then
+  rm -f /run/octabox-upgrade-active
+  systemctl start octabox.service || echo 'WARNING: could not start service' >&2
+ fi
+fi
+if [ -f /run/octabox-migrated-from-sbx ]; then
+ rm -f /run/octabox-migrated-from-sbx
+ echo "Octabox: migrated configuration from /etc/sbx-panel to /etc/octabox."
+ echo "Legacy sbx-panel.service was stopped and disabled; remove old package with: sudo apt remove sbx-panel"
+fi
+exit 0

@@ -1,0 +1,11 @@
+#!/bin/sh
+set -e
+# Keep configuration and logs after removal; only an explicit purge removes them.
+if [ "$1" = purge ]; then
+ rm -rf /etc/octabox /var/log/octabox /var/lib/octabox-update
+ rm -f /run/octabox-upgrade-active /run/octabox-migrated-from-sbx
+fi
+if command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
+ systemctl daemon-reload || true
+fi
+exit 0

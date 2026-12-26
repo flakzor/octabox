@@ -1,0 +1,22 @@
+#!/bin/sh
+# Remove only known, unmodified empty templates from this package.
+# Any other content is retained and the UI continues to warn about it.
+set -u
+DIR=${1:-/opt/etc/octabox}
+for item in settings.json profiles.json; do
+    candidate="$DIR/$item-opkg"
+    [ -f "$candidate" ] && [ ! -L "$candidate" ] || continue
+    case "$item" in
+        settings.json) expected='{}' ;;
+        profiles.json) expected='[]' ;;
+    esac
+    if printf '%s\n' "$expected" | cmp -s - "$candidate"; then
+        if rm -f -- "$candidate"; then
+            echo "Removed unused empty package template: $item-opkg"
+        else
+            echo "WARNING: could not remove $item-opkg" >&2
+        fi
+    else
+        echo "WARNING: retained non-default $item-opkg; review manually" >&2
+    fi
+done

@@ -1,0 +1,42 @@
+#!/bin/sh
+# Distinguish fresh installations from upgrades/reinstalls, retained data,
+# or first-time migration from legacy sbx-keenetic.
+[ -n "$IPKG_INSTROOT" ] && exit 0
+umask 077
+mkdir -p /opt/var/run /opt/etc/octabox || exit 1
+chmod 0700 /opt/etc/octabox || exit 1
+FREE_KB=$(df -Pk /opt 2>/dev/null | awk 'NR==2 {print $4}')
+case "$FREE_KB" in ''|*[!0-9]*) ;; *)
+    if [ "$FREE_KB" -lt 153600 ]; then echo "WARNING: less than 150 MiB available on /opt; installation or upgrade may require more space" >&2; fi ;;
+esac
+if [ ! -c /dev/net/tun ]; then
+    echo "WARNING: /dev/net/tun is not available now; TUN needs device/kernel support. SOCKS-only use is still possible." >&2
+fi
+MARKER=/opt/var/run/octabox-fresh-install
+MIGRATED=/opt/var/run/octabox-migrated-from-sbx
+rm -f "$MARKER" "$MIGRATED" || exit 1
+if [ ! -e /opt/etc/octabox/settings.json ] && [ ! -e /opt/etc/octabox/password.hash ] && [ ! -e /opt/etc/octabox/profiles.json ]; then
+    OLD_DIR=/opt/etc/sbx-keenetic
+    if [ -d "$OLD_DIR" ] && [ ! -L "$OLD_DIR" ] && { [ -e "$OLD_DIR/settings.json" ] || [ -e "$OLD_DIR/password.hash" ] || [ -e "$OLD_DIR/profiles.json" ]; }; then
+        if [ -x /opt/etc/init.d/sbx-keenetic ]; then
+            /opt/etc/init.d/sbx-keenetic stop >/dev/null 2>&1 || true
+        fi
+        for link in /opt/etc/init.d/S99sbx-keenetic /opt/etc/init.d/S98sbx-keenetic-stop; do
+            if [ -L "$link" ] && [ "$(readlink "$link")" = /opt/etc/init.d/sbx-keenetic ]; then
+                rm -f "$link"
+            fi
+        done
+        rm -f /opt/etc/ndm/netfilter.d/sbx-keenetic-client-nat.sh 2>/dev/null || true
+        for file in settings.json profiles.json password.hash token clients.json lan-interface; do
+            src="$OLD_DIR/$file"
+            dst="/opt/etc/octabox/$file"
+            if [ -f "$src" ] && [ ! -L "$src" ] && [ ! -e "$dst" ]; then
+                cp -p "$src" "$dst" && chmod 0600 "$dst" || exit 1
+            fi
+        done
+        : > "$MIGRATED" || exit 1
+    else
+        : > "$MARKER" || exit 1
+    fi
+fi
+exit 0

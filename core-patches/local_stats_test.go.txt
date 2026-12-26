@@ -1,0 +1,68 @@
+package v2rayapi
+
+import (
+	"context"
+	"encoding/json"
+	"github.com/sagernet/sing-box/option"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+func TestLocalStats(t *testing.T) {
+	d := t.TempDir()
+	if err := os.Chmod(d, 0700); err != nil {
+		t.Fatal(err)
+	}
+	svc := NewStatsService(option.V2RayStatsServiceOptions{Enabled: true, Inbounds: []string{"socks-one"}})
+	svc.access.Lock()
+	svc.loadOrCreateCounter("inbound>>>socks-one>>>traffic>>>uplink").Store(42)
+	svc.access.Unlock()
+	s := &Server{statsService: svc}
+	path := filepath.Join(d, "stats.sock")
+	if err := s.startLocalStats(path); err != nil {
+		t.Fatal(err)
+	}
+	defer s.localServer.Close()
+	st, err := os.Stat(path)
+	if err != nil || st.Mode().Perm() != 0600 {
+		t.Fatalf("socket permissions: %v %v", st, err)
+	}
+	client := http.Client{Timeout: time.Second, Transport: &http.Transport{DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, "unix", path)
+	}}}
+	resp, err := client.Get("http://local/stats")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var result struct {
+		Version int     `json:"version"`
+		Stat    []*Stat `json:"stat"`
+	}
+	if err = json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		t.Fatal(err)
+	}
+	if resp.StatusCode != 200 || result.Version != 1 || len(result.Stat) != 1 || result.Stat[0].Value != 42 {
+		t.Fatalf("unexpected result: %v %+v", resp.StatusCode, result.Stat)
+	}
+	other := &Server{statsService: svc}
+	if err = other.startLocalStats(path); err == nil {
+		other.localServer.Close()
+		t.Fatal("socket collision accepted")
+	}
+}
+func TestLocalStatsRejectsUnsafeDirectory(t *testing.T) {
+	d := t.TempDir()
+	if err := os.Chmod(d, 0755); err != nil {
+		t.Fatal(err)
+	}
+	s := &Server{statsService: NewStatsService(option.V2RayStatsServiceOptions{Enabled: true})}
+	if err := s.startLocalStats(filepath.Join(d, "stats.sock")); err == nil {
+		s.localServer.Close()
+		t.Fatal("insecure directory accepted")
+	}
+}

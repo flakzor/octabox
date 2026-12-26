@@ -1,0 +1,86 @@
+#!/bin/sh
+# Copied to protected staging. FD 3 holds the lock across panel restart.
+umask 077
+PATH=/opt/sbin:/opt/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+DIR=/opt/var/lib/octabox-update
+PACKAGE="$DIR/pending.ipk"
+STATUS="$DIR/status.json"
+LOG="$DIR/install.log"
+SERVICE=/opt/etc/init.d/octabox
+PAIR_JOURNAL=/opt/etc/octabox/.pair-undo.json
+MODE=${1:-}
+TARGET=${2:-}
+cd "$DIR" || exit 1
+printf '{"status":"installing"}\n' > "$STATUS.tmp" && mv "$STATUS.tmp" "$STATUS"
+sleep 3
+fail() {
+    printf '%s\n' "$1" >> "$LOG"
+    printf '{"status":"failed"}\n' > "$STATUS.tmp" && mv "$STATUS.tmp" "$STATUS"
+    exit 0
+}
+: > "$LOG" || exit 1
+case "$MODE" in normal|downgrade) ;; *) fail 'Неверный режим установки.' ;; esac
+# Target comes only from validated protected pending metadata, not the filename.
+case "$TARGET" in ''|*[!0-9A-Za-z.+~-]*|[!0-9]*) fail 'Неверная версия пакета.' ;; esac
+if ! opkg status octabox > "$DIR/installed-status.tmp" 2>>"$LOG"; then
+    fail 'Не удалось получить установленную версию opkg; установка отменена.'
+fi
+INSTALLED=$(awk '/^Version: / { n++; v=$2 } END { if (n == 1) print v }' "$DIR/installed-status.tmp")
+rm -f "$DIR/installed-status.tmp"
+case "$INSTALLED" in ''|*[!0-9A-Za-z.+~-]*|[!0-9]*) fail 'Установленная версия неизвестна; установка отменена.' ;; esac
+# Version equality cannot prove that opkg actually reinstalled anything. Refuse
+# same-version installs instead of reporting a no-op as a successful install.
+if opkg compare-versions "$TARGET" '=' "$INSTALLED" >>"$LOG" 2>&1; then EQUAL=0; else EQUAL=$?; fi
+case "$EQUAL" in
+  0) fail 'Эта версия уже установлена; переустановка через панель не поддерживается.' ;;
+  1) ;;
+  *) fail 'Не удалось сравнить версии opkg; установка отменена.' ;;
+esac
+if opkg compare-versions "$TARGET" '<<' "$INSTALLED" >>"$LOG" 2>&1; then RESULT=0; else RESULT=$?; fi
+case "$RESULT" in
+  0) [ "$MODE" = downgrade ] || fail 'Выбранная версия старее установленной. Подтвердите понижение в панели.' ;;
+  1) ;;
+  *) fail 'Не удалось сравнить версии opkg; установка отменена.' ;;
+esac
+if [ "$MODE" = downgrade ]; then
+    # Stop the journal-aware service first. Its orphan-core helper recovers
+    # any interrupted pair under the interprocess lock before opkg runs.
+    if ! "$SERVICE" stop >>"$LOG" 2>&1; then
+        "$SERVICE" start >>"$LOG" 2>&1 || true
+        fail 'Не удалось безопасно остановить службу; понижение отменено.'
+    fi
+    if [ -e "$PAIR_JOURNAL" ] || [ -L "$PAIR_JOURNAL" ]; then
+        "$SERVICE" start >>"$LOG" 2>&1 || true
+        fail 'Незавершённая транзакция; понижение отменено.'
+    fi
+    if opkg --force-downgrade install "$PACKAGE" >>"$LOG" 2>&1; then OK=1; else
+        OK=0
+        # A failed install may leave the old service stopped; try to restore it.
+        "$SERVICE" start >>"$LOG" 2>&1 || true
+    fi
+else
+    if opkg install "$PACKAGE" >>"$LOG" 2>&1; then OK=1; else OK=0; fi
+fi
+# A successful exit code alone is insufficient: opkg can skip an operation
+# and still return zero. Confirm both the exact version and installed state.
+if [ "$OK" = 1 ]; then
+    if opkg status octabox > "$DIR/installed-status.tmp" 2>>"$LOG"; then
+        VERIFIED=$(awk '/^Version: / { n++; v=$2 } /^Status: / { s++; state=$NF } END { if (n == 1 && s == 1 && state == "installed") print v }' "$DIR/installed-status.tmp")
+    else
+        VERIFIED=
+    fi
+    rm -f "$DIR/installed-status.tmp"
+    if [ "$VERIFIED" != "$TARGET" ]; then
+        echo 'opkg не подтвердил установленную целевую версию; пакет сохранён.' >> "$LOG"
+        OK=0
+        if [ "$MODE" = downgrade ]; then "$SERVICE" start >>"$LOG" 2>&1 || true; fi
+    fi
+fi
+if [ "$OK" = 1 ]; then
+    printf '{"status":"succeeded"}\n' > "$STATUS.tmp" && mv "$STATUS.tmp" "$STATUS"
+    rm -f "$PACKAGE" "$DIR/pending.json"
+else
+    printf '{"status":"failed"}\n' > "$STATUS.tmp" && mv "$STATUS.tmp" "$STATUS"
+fi
+exit 0

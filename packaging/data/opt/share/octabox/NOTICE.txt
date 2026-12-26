@@ -1,0 +1,17 @@
+Octabox 1.0.0 — third-party information
+
+The bundled sing-box-extended core is a modified build, based on upstream
+shtorm-7/sing-box-extended commit ec8956ae07d2c0103b19d56b02f0c798e802a68b.
+See CORE_BUILD.md and local-stats-experimental.patch in this directory.
+The core's upstream copyright/license notice is LICENSE-sing-box-extended.txt;
+LICENSE-mieru.txt includes the full GNU GPL version 3 text. Source and dependency
+information and known completeness/reproducibility limitations are documented
+in CORE_BUILD.md. Other dependency notices and licenses may also apply: this
+file is not a complete legal audit or a comprehensive bill of materials.
+
+The Octabox panel itself has no explicit project license in the current
+source distribution; no additional license grant is implied by this notice.
+
+The web interface embeds the Golos Text, Inter, Rubik and Roboto typefaces
+(distributed under the SIL Open Font License 1.1, full texts in LICENSE-fonts-golos.txt,
+LICENSE-fonts-inter.txt, LICENSE-fonts-rubik.txt and LICENSE-fonts-roboto.txt).

@@ -1,0 +1,62 @@
+#!/bin/sh
+# Detached helper: execute only after authenticated UI confirmation.
+# Never delete user data unless opkg removal succeeds and is verified.
+umask 077
+PATH=/opt/sbin:/opt/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+LOG=/opt/var/log/octabox-uninstall-error.log
+mkdir -p /opt/var/log
+exec >"$LOG" 2>&1
+printf '%s\n' 'octabox full removal started.'
+sleep 3
+if ! opkg remove octabox; then
+    echo 'ERROR: opkg remove failed; user data was retained.'
+    exit 1
+fi
+# list-installed failure is not a successful verification.
+LIST=/opt/var/log/octabox-uninstall-list.tmp
+if ! opkg list-installed >"$LIST"; then
+    echo 'ERROR: unable to verify package removal; user data was retained.'
+    rm -f "$LIST"
+    exit 1
+fi
+if grep -q '^octabox - ' "$LIST"; then
+    echo 'ERROR: package remains installed; user data was retained.'
+    rm -f "$LIST"
+    exit 1
+fi
+rm -f "$LIST"
+# If the web daemon or supervised core survived shutdown, stop cleanup instead of
+# claiming success. Do not kill an unrelated process that reused its PID.
+for pidfile in /opt/var/run/octabox.pid /opt/var/run/octabox-core.pid; do
+    if [ -r "$pidfile" ]; then
+        pid=$(cat "$pidfile" 2>/dev/null)
+        case "$pid" in ''|*[!0-9]*) ;; *)
+            exe=$(readlink "/proc/$pid/exe" 2>/dev/null || true)
+            case "$exe" in
+                /opt/libexec/octabox/sing-box-extended|"/opt/libexec/octabox/sing-box-extended (deleted)"|/opt/sbin/octabox|"/opt/sbin/octabox (deleted)")
+                    echo 'ERROR: panel or core is still running; user data was retained. Stop it manually and inspect the device.'
+                    exit 1 ;;
+            esac ;;
+        esac
+    fi
+done
+# Only package-owned paths are removed. Never delete custom paths, MagiTrickle,
+# exported backups, downloaded IPKs, global CA stores or other packages.
+rm -rf /opt/etc/octabox || { echo 'ERROR: configuration cleanup failed.'; exit 1; }
+rm -f /opt/var/log/octabox.log /opt/var/log/octabox.log.1 \
+      /opt/var/run/octabox.pid /opt/var/run/octabox-core.pid /opt/var/run/octabox-core.pid.identity || {
+    echo 'ERROR: log or pid cleanup failed.'; exit 1;
+}
+for link in /opt/etc/init.d/S99octabox /opt/etc/init.d/; do
+    if [ -L "$link" ] && [ "$(readlink "$link")" = /opt/etc/init.d/octabox ]; then
+        rm -f "$link" || { echo 'ERROR: start link cleanup failed.'; exit 1; }
+    fi
+done
+for suffix in 2 3 4 5 6 7 8 9; do
+    rm -f "/opt/var/log/octabox.log.$suffix" || { echo 'ERROR: log archive cleanup failed.'; exit 1; }
+done
+# opkg may leave empty package directories, but preserve unknown contents.
+rmdir /opt/libexec/octabox /opt/share/octabox 2>/dev/null || true
+rm -f "$LOG"
+exit 0

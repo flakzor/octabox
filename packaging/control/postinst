@@ -1,0 +1,45 @@
+#!/bin/sh
+[ -n "$IPKG_INSTROOT" ] && exit 0
+mkdir -p /opt/etc/octabox /opt/var/log /opt/var/run
+chmod 0700 /opt/etc/octabox || exit 1
+for file in settings.json profiles.json config.json password.hash token; do
+    path=/opt/etc/octabox/$file
+    if [ -L "$path" ]; then echo "ERROR: refusing to change permissions of symlink $path" >&2; exit 1; fi
+    if [ -e "$path" ]; then chmod 0600 "$path" || exit 1; fi
+done
+sh /opt/libexec/octabox/clean-opkg-defaults /opt/etc/octabox || echo "WARNING: could not inspect opkg templates" >&2
+MARKER=/opt/var/run/octabox-fresh-install
+MIGRATED=/opt/var/run/octabox-migrated-from-sbx
+SETTINGS=/opt/etc/octabox/settings.json
+if [ -f "$MARKER" ]; then
+    if [ -f "$SETTINGS" ] && grep -q '^[[:space:]]*{[[:space:]]*}[[:space:]]*$' "$SETTINGS"; then
+        umask 077
+        if ! printf '{"autoStart":true,"inbounds":[]}\n' > "$SETTINGS.fresh-tmp" || ! mv -f "$SETTINGS.fresh-tmp" "$SETTINGS"; then
+            rm -f "$SETTINGS.fresh-tmp"
+            echo "ERROR: could not initialize fresh settings; service not started" >&2
+            exit 1
+        fi
+    else
+        echo "WARNING: existing settings were retained; fresh initialization skipped" >&2
+    fi
+    rm -f "$MARKER"
+fi
+if [ ! -e /opt/etc/init.d/S99octabox ]; then
+    ln -s /opt/etc/init.d/octabox /opt/etc/init.d/S99octabox 2>/dev/null || true
+fi
+chmod 0755 /opt/etc/init.d/octabox /opt/sbin/octabox /opt/libexec/octabox/sing-box-extended 2>/dev/null || true
+if ! /opt/etc/init.d/S99octabox start; then
+    echo "WARNING: octabox did not start; inspect /opt/var/log/octabox.log" >&2
+fi
+echo ""
+echo "Octabox installed."
+if [ -f "$MIGRATED" ]; then
+    rm -f "$MIGRATED"
+    echo "Migrated settings and profiles from /opt/etc/sbx-keenetic to /opt/etc/octabox."
+    echo "Legacy sbx-keenetic service was stopped and disabled; remove the old package with: opkg remove sbx-keenetic"
+fi
+echo "First setup: open the web UI in a trusted LAN and create a password immediately."
+echo "Password recovery over SSH: /opt/sbin/octabox -set-password"
+echo "Web UI: http://<router-ip>:9090/ (private client and router addresses only; restrict WAN with firewall)"
+echo "Manage: /opt/etc/init.d/S99octabox {start|stop|restart|status}"
+exit 0

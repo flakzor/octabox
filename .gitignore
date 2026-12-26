@@ -1,0 +1,10 @@
+/build/
+/dist/
+/releases/
+/third_party/
+/octabox
+*.ipk
+*.deb
+*.tar.gz
+packaging/data/opt/libexec/octabox/sing-box-extended
+.DS_Store
