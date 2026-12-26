@@ -354,14 +354,8 @@ func (a *App) downloadGitHubUpdateIn(w http.ResponseWriter, r *http.Request, dir
 	}
 	info.Size = size
 	info.SHA256 = digest
-	if err = os.Rename(tmp, filepath.Join(dir, pendingPackageName())); err != nil {
-		writeError(w, 500, "не удалось сохранить пакет")
-		return
-	}
-	meta, _ := json.Marshal(info)
-	if err = atomicWrite(filepath.Join(dir, "pending.json"), meta, 0600); err != nil {
-		_ = os.Remove(filepath.Join(dir, pendingPackageName()))
-		writeError(w, 500, "не удалось сохранить сведения о пакете")
+	if err := savePendingPackage(dir, tmp, info); err != nil {
+		writeError(w, 500, err.Error())
 		return
 	}
 	writeJSON(w, 200, info)
