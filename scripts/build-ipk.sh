@@ -2,7 +2,7 @@
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 sh "$ROOT/scripts/build-web.sh"
-VERSION=${VERSION:-1.0.9}
+VERSION=${VERSION:-1.0.10}
 ARCH=${ARCH:-aarch64-3.10}
 OUT=${OUT:-$ROOT/dist}
 BUILD=${BUILD:-$ROOT/build}
