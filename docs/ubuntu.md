@@ -5,8 +5,8 @@
 ## Первая установка
 
 ```sh
-curl -fsSL https://github.com/flakzor/octabox/releases/download/v1.0.2/octabox_1.0.2_amd64.deb -o /tmp/octabox_1.0.2_amd64.deb
-sudo dpkg -i /tmp/octabox_1.0.2_amd64.deb
+curl -fsSL https://github.com/flakzor/octabox/releases/download/v1.0.3/octabox_1.0.3_amd64.deb -o /tmp/octabox_1.0.3_amd64.deb
+sudo dpkg -i /tmp/octabox_1.0.3_amd64.deb
 sudo systemctl status octabox --no-pager
 ```
 
@@ -20,16 +20,9 @@ sudo systemctl status octabox --no-pager
 - каталог обновления: `/var/lib/octabox-update/`
 - служба systemd: `/lib/systemd/system/octabox.service`
 
-## Переход со старого `sbx-panel`
-
-При установке `octabox` скрипт `preinst`/`postinst` автоматически остановит и отключит `sbx-panel.service` и скопирует настройки, профили и пароль из `/etc/sbx-panel/` в `/etc/octabox/` (старый каталог сохранится нетронутым). После проверки удалите старый пакет:
-```sh
-sudo apt remove sbx-panel
-```
-
 ## Обновление и удаление
 
-Обновление выполняется через **Настройки → Обновление** (выбор `octabox_<версия>_amd64.deb`) или через `sudo dpkg -i`.
+Обновление выполняется через **Настройки → Обновление** — автоматически с GitHub (кнопки проверки и скачивания пакета, SHA-256 сверяется с релизом) или вручную выбором файла `octabox_<версия>_amd64.deb`, а также через `sudo dpkg -i`.
 - `sudo apt remove octabox` — удаляет пакет, сохраняя настройки и журналы.
 - `sudo apt purge octabox` — удаляет пакет вместе с `/etc/octabox/` и журналами.
 

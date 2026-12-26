@@ -26,7 +26,7 @@ import (
 	"time"
 )
 
-var version = "1.0.2"
+var version = "1.0.3"
 
 //go:embed web
 var webFS embed.FS
@@ -245,7 +245,7 @@ func (a *App) routes() http.Handler {
 	if err != nil {
 		panic(err)
 	}
-	mux.Handle("/", http.FileServer(http.FS(static)))
+	mux.Handle("/", staticCacheHeaders(gzipHandler(http.FileServer(http.FS(static)))))
 	return securityHeaders(mux)
 }
 

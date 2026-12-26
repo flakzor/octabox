@@ -53,6 +53,20 @@ func updateLock(dir string) (*os.File, error) {
 	}
 	return f, nil
 }
+// savePendingPackage публикует проверенный пакет как pending вместе с
+// pending.json. Общий путь для загрузки файлом и скачивания с GitHub.
+func savePendingPackage(dir, tmp string, info updateInfo) error {
+	if err := os.Rename(tmp, filepath.Join(dir, pendingPackageName())); err != nil {
+		return fmt.Errorf("не удалось сохранить пакет")
+	}
+	meta, _ := json.Marshal(info)
+	if err := atomicWrite(filepath.Join(dir, "pending.json"), meta, 0600); err != nil {
+		_ = os.Remove(filepath.Join(dir, pendingPackageName()))
+		return fmt.Errorf("не удалось сохранить сведения о пакете")
+	}
+	return nil
+}
+
 func (a *App) uploadUpdate(w http.ResponseWriter, r *http.Request) {
 	a.uploadUpdateIn(w, r, updateDirDefault())
 }
@@ -107,14 +121,8 @@ func (a *App) uploadUpdateIn(w http.ResponseWriter, r *http.Request, dir string)
 	}
 	info.Size = size
 	info.SHA256 = hex.EncodeToString(hash.Sum(nil))
-	if err = os.Rename(tmp, filepath.Join(dir, pendingPackageName())); err != nil {
-		writeError(w, 500, "не удалось сохранить пакет")
-		return
-	}
-	meta, _ := json.Marshal(info)
-	if err = atomicWrite(filepath.Join(dir, "pending.json"), meta, 0600); err != nil {
-		_ = os.Remove(filepath.Join(dir, pendingPackageName()))
-		writeError(w, 500, "не удалось сохранить сведения о пакете")
+	if err := savePendingPackage(dir, tmp, info); err != nil {
+		writeError(w, 500, err.Error())
 		return
 	}
 	writeJSON(w, 200, info)
