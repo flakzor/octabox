@@ -8,7 +8,7 @@ import (
 
 // 1.0.7: the password minimum is 8 bytes (backend and frontend hints),
 // password fields carry a visibility toggle («глазок»), and the route
-// arrow is nudged down to the text center.
+// arrow is an SVG icon centered at any font.
 func TestPasswordMinLengthAndEye107(t *testing.T) {
 	index, err := os.ReadFile("web/index.html")
 	if err != nil {
@@ -39,21 +39,29 @@ func TestPasswordMinLengthAndEye107(t *testing.T) {
 		"decoratePasswordInputs",
 		"Пароль должен содержать от 8 до 72 байт.",
 		"Новый пароль должен содержать от 8 до 72 байт.",
+		"M14 6l6 6-6 6",
 	} {
 		if !strings.Contains(string(bundle), want) {
 			t.Fatalf("app.js missing %q", want)
 		}
 	}
 	for _, want := range []string{
-		"#tab-status .route-path .route-arrow{margin-bottom:0;line-height:1;transform:translateY(2px)}",
+		"#tab-status .route-path .route-arrow{display:inline-flex;align-items:center;justify-content:center;margin-bottom:0;line-height:1}",
+		"#tab-status .route-path .route-arrow svg{width:20px;height:20px;flex:none}",
 		".password-wrap>input{padding-right:46px}",
-		".password-eye{",
+		".password-wrap>button.password-eye{position:absolute",
+		".password-wrap>button.password-eye:hover{",
 	} {
 		if !strings.Contains(string(style), want) {
 			t.Fatalf("style.css missing %q", want)
 		}
 	}
-	if strings.Contains(string(style), ".route-arrow{margin-bottom:0;line-height:1;transform:translateY(-2px)}") {
-		t.Fatal("style.css still raises the route arrow with translateY(-2px)")
+	for _, badRule := range []string{
+		".route-arrow{margin-bottom:0;line-height:1;transform:translateY(-2px)}",
+		".route-arrow{margin-bottom:0;line-height:1;transform:translateY(2px)}",
+	} {
+		if strings.Contains(string(style), badRule) {
+			t.Fatalf("style.css still nudges the route arrow: %q", badRule)
+		}
 	}
 }
