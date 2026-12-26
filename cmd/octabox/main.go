@@ -26,7 +26,7 @@ import (
 	"time"
 )
 
-var version = "1.0.1"
+var version = "1.0.2"
 
 //go:embed web
 var webFS embed.FS
@@ -196,6 +196,8 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("POST /api/setup", a.setupPassword)
 	mux.HandleFunc("POST /api/login", a.login)
 	mux.HandleFunc("POST /api/logout", a.logout)
+	mux.Handle("GET /api/update/github/status", a.auth(http.HandlerFunc(a.githubUpdateStatus)))
+	mux.Handle("POST /api/update/github", a.auth(http.HandlerFunc(a.downloadGitHubUpdate)))
 	mux.Handle("POST /api/update/upload", a.auth(http.HandlerFunc(a.uploadUpdate)))
 	mux.Handle("POST /api/update/install", a.auth(http.HandlerFunc(a.installUpdate)))
 	mux.Handle("GET /api/update/status", a.auth(http.HandlerFunc(a.updateStatus)))

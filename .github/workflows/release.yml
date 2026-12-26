@@ -158,7 +158,7 @@ jobs:
             PREV_ARGS=(-f target_branch="$DEFAULT_BRANCH")
             if [ -n "$PREV" ]; then PREV_ARGS=(-f previous_tag_name="$PREV" -f target_branch="$DEFAULT_BRANCH"); fi
             gh api "repos/${GITHUB_REPOSITORY}/releases/generate-notes" -f tag_name="$TAG" "${PREV_ARGS[@]}" --jq '.body' \
-              | sed -e "s/^## What's Changed$//" -e 's/^## New Contributors/**Новые участники**/' -e 's/\*\*Full Changelog\*\*:/**Полный список изменений**:/'
+              | sed -E -e "s/^## What's Changed$//" -e '/^## New Contributors$/,/^$/d' -e 's/ by @[A-Za-z0-9-]+ in / — /' -e 's/\*\*Full Changelog\*\*:/**Полный список изменений**:/'
           } > "$NOTES_FILE"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$IPK" "$DEB" "$SUMS" --clobber
