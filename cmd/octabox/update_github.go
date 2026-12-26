@@ -214,7 +214,7 @@ func fetchGitHubSums(ctx context.Context, rel githubRelease, assetName string) (
 	if err != nil {
 		return "", err
 	}
-	if len(data) > githubSumsMaxSize {
+	if int64(len(data)) > githubSumsMaxSize {
 		return "", fmt.Errorf("SHA256SUMS.txt слишком большой")
 	}
 	return parseSHA256Sums(data, assetName)
