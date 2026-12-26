@@ -961,7 +961,7 @@ return Object.freeze({moveNodePreservingFocus,syncMonitorNode,syncFragmentHTML,s
 const domSyncUI=createDomSyncUI({setHTML});
 const {moveNodePreservingFocus,syncMonitorNode,syncFragmentHTML,syncClientCards}=domSyncUI;
 // The monitor owns its snapshot, timer and request generations.
-function createMonitorUI({$,apiLive,esc,fmtTime,liveCache,liveReady,liveRecent,setHTML,setText,moveNodePreservingFocus,syncMonitorNode,syncFragmentHTML,panelOrderedItems,getState,getLiveGeneration,getInboundUI,getOpenSelect,getLogUI}){
+function createMonitorUI({$,apiLive,esc,fmtTime,liveCache,liveReady,liveRecent,setHTML,setText,moveNodePreservingFocus,syncMonitorNode,syncFragmentHTML,panelOrderedItems,applyPanelOrder,getState,getLiveGeneration,getInboundUI,getOpenSelect,getLogUI}){
 // Read-only connection monitor. Rates are deltas, not active probes.
 let monitorSnapshot=null,monitorPrevious=null,monitorInflight=false,monitorEpoch=0,monitorPage=0,monitorShowingCached=false,monitorFailed=false,monitorQuickTimer=null;
 const MONITOR_PAGE_SIZE=50;
@@ -995,7 +995,7 @@ function renderSavedBindings(){
   const keys=next.map(row=>row.querySelector('[data-route-in]')?.dataset.routeIn);
   if(keys.some(key=>!key)||new Set(keys).size!==keys.length){root.innerHTML=html}
   else{for(let i=0;i<next.length;i++){const key=keys[i],candidate=next[i];let node=existing.get(key);if(node){syncMonitorNode(node,candidate);existing.delete(key)}else node=candidate;const current=root.children[i];if(current!==node)moveNodePreservingFocus(root,node,current||null)}for(const node of existing.values())node.remove();while(root.children.length>next.length)root.lastElementChild.remove()}
-  root._routeHTML=html;
+  applyPanelOrder('routes');root._routeHTML=html;
  }
 }
 function renderLatestBinding(s){
@@ -1051,7 +1051,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)resetMonito
 
 return Object.freeze({monitorVisible,monitorBytes,renderSavedBindings,monitorDraw,loadMonitor,resetMonitor,isCached:()=>monitorShowingCached,hasSnapshot:()=>!!monitorSnapshot,getCloseTarget:id=>{const c=monitorSnapshot?.connections?.find(x=>x.id===id),coreId=monitorSnapshot?.coreId;return c&&coreId?{coreId,host:c.metadata?.host||c.metadata?.destinationIP||'соединение'}:null},resetPage:()=>{monitorPage=0},previousPage:()=>{monitorPage=Math.max(0,monitorPage-1)},nextPage:()=>{monitorPage++},invalidateSamples:()=>{monitorEpoch++;monitorPrevious=null},showCached:entry=>{monitorSnapshot={...entry.data,_rates:null};monitorShowingCached=true;monitorDraw()}});
 }
-const monitorUI=createMonitorUI({$,apiLive,esc,fmtTime,liveCache,liveReady,liveRecent,setHTML,setText,moveNodePreservingFocus,syncMonitorNode,syncFragmentHTML,panelOrderedItems,getState:()=>state,getLiveGeneration:()=>liveRuntime.generation(),getInboundUI:()=>inboundUI,getOpenSelect:()=>panelSelectUI.getOpenSelect(),getLogUI:()=>logUI});
+const monitorUI=createMonitorUI({$,apiLive,esc,fmtTime,liveCache,liveReady,liveRecent,setHTML,setText,moveNodePreservingFocus,syncMonitorNode,syncFragmentHTML,panelOrderedItems,applyPanelOrder,getState:()=>state,getLiveGeneration:()=>liveRuntime.generation(),getInboundUI:()=>inboundUI,getOpenSelect:()=>panelSelectUI.getOpenSelect(),getLogUI:()=>logUI});
 const {monitorVisible,monitorBytes,renderSavedBindings,monitorDraw,loadMonitor,resetMonitor}=monitorUI;
 document.addEventListener('DOMContentLoaded',async()=>{
   $('sessionPendingDismiss').onclick=()=>stateCoordinator.acknowledgeUncertain();
@@ -1389,7 +1389,7 @@ function panelOrderedIds(items,saved){const ids=items.map(x=>x.id),set=new Set(i
 function panelOrderedItems(kind,items){const order=panelSorting[kind]?.order||panelOrderedIds(panelItems(kind),getState().settings?.panelDisplay?.[panelKey(kind)]),rank=new Map(order.map((id,i)=>[id,i]));return [...items].sort((a,b)=>(rank.get(a.id)??Infinity)-(rank.get(b.id)??Infinity))}
 function panelList(kind){return $({profiles:'profiles',inbounds:'inboundList',groups:'groupList',subscriptions:'subscriptionList',routes:'bindingRoutes'}[kind])}
 function panelId(kind,node){return node.dataset[{profiles:'profileKey',inbounds:'inboundId',groups:'groupId',subscriptions:'subscriptionId',routes:'routeId'}[kind]]}
-function applyPanelOrder(kind){const list=panelList(kind),pref=getState().settings?.panelDisplay||{},order=panelSorting[kind]?.order||panelOrderedIds(panelItems(kind),pref[panelKey(kind)]),cards=[...list.children].filter(n=>panelId(kind,n));const map=new Map(cards.map(n=>[panelId(kind,n),n]));let pos=0;for(const id of order){const card=map.get(id);if(card){const current=list.children[pos];if(current!==card)moveNodePreservingFocus(list,card,current||null);pos++}}for(const card of cards){card.draggable=!!panelSorting[kind];card.tabIndex=panelSorting[kind]?0:-1}}
+function applyPanelOrder(kind){const list=panelList(kind),pref=getState().settings?.panelDisplay||{},order=panelSorting[kind]?.order||panelOrderedIds(panelItems(kind),pref[panelKey(kind)]),cards=[...list.children].filter(n=>panelId(kind,n));const map=new Map(cards.map(n=>[panelId(kind,n),n]));let pos=0;for(const id of order){const card=map.get(id);if(card){const current=list.children[pos];if(current!==card)moveNodePreservingFocus(list,card,current||null);pos++}}for(const card of cards){const sort=panelSorting[kind];card.draggable=!!sort;card.tabIndex=sort?0:-1;card.classList.toggle('sort-chosen',!!sort&&sort.selected===panelId(kind,card));card.classList.toggle('sort-dragging',!!sort&&sort.drag===panelId(kind,card))}}
 function applyConnectionDisplay(){const hide=!!getState().settings?.panelDisplay?.hideConnections;$('displayConnections').checked=!hide;document.querySelector('[data-tab="connections"]').classList.toggle('hidden',hide);$('recentConnectionsCard').classList.toggle('hidden',hide);if(hide&&$('tab-connections').classList.contains('active'))switchTab('status')}
 async function savePanelField(field,value){await api('/api/panel-display',{method:'POST',body:JSON.stringify({[field]:value})});getState().settings.panelDisplay={...(getState().settings.panelDisplay||{}),[field]:value}}
 function initPanelDisplay(){
