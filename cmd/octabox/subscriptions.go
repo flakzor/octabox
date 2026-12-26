@@ -106,7 +106,7 @@ func fetchSubscriptionResponse(ctx context.Context, raw string, client *http.Cli
 	if err != nil {
 		return nil, fmt.Errorf("неверная ссылка подписки")
 	}
-	req.Header.Set("User-Agent", "octabox/1.0.0")
+	req.Header.Set("User-Agent", "octabox/"+version)
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("не удалось загрузить подписку; проверьте адрес, сеть и сертификат")
