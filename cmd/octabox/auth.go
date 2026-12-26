@@ -36,7 +36,7 @@ func setPassword(dir string) error {
 	if !term.IsTerminal(int(os.Stdin.Fd())) {
 		return errors.New("необходим интерактивный SSH-терминал")
 	}
-	fmt.Fprint(os.Stderr, "Новый пароль (не менее 12 символов): ")
+	fmt.Fprint(os.Stderr, "Новый пароль (не менее 8 символов): ")
 	p, err := term.ReadPassword(int(os.Stdin.Fd()))
 	fmt.Fprintln(os.Stderr)
 	if err != nil {
@@ -47,8 +47,8 @@ func setPassword(dir string) error {
 			p[i] = 0
 		}
 	}()
-	if len(p) < 12 || len(p) > 72 {
-		return errors.New("пароль должен содержать от 12 до 72 байт")
+	if len(p) < 8 || len(p) > 72 {
+		return errors.New("пароль должен содержать от 8 до 72 байт")
 	}
 	fmt.Fprint(os.Stderr, "Повторите пароль: ")
 	q, err := term.ReadPassword(int(os.Stdin.Fd()))
@@ -264,8 +264,8 @@ func (a *App) setupPassword(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 400, "некорректный запрос")
 		return
 	}
-	if len(body.Password) < 12 || len(body.Password) > 72 {
-		writeError(w, 400, "пароль должен содержать от 12 до 72 байт")
+	if len(body.Password) < 8 || len(body.Password) > 72 {
+		writeError(w, 400, "пароль должен содержать от 8 до 72 байт")
 		return
 	}
 	if body.Password != body.Confirm {
@@ -341,8 +341,8 @@ func (a *App) changePassword(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 400, "некорректный запрос")
 		return
 	}
-	if len(body.Password) < 12 || len(body.Password) > 72 {
-		writeError(w, 400, "новый пароль должен содержать от 12 до 72 байт")
+	if len(body.Password) < 8 || len(body.Password) > 72 {
+		writeError(w, 400, "новый пароль должен содержать от 8 до 72 байт")
 		return
 	}
 	if body.Password != body.Confirm {

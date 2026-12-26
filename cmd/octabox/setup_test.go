@@ -34,7 +34,7 @@ func TestWebPasswordSetup(t *testing.T) {
 	for _, tc := range []struct {
 		p, c, o, ct string
 		code        int
-	}{{"short", "short", "", "application/json", 400}, {"twelve-characters", "wrong", "", "application/json", 400}, {"twelve-characters", "twelve-characters", "http://evil.example", "application/json", 403}, {"twelve-characters", "twelve-characters", "", "text/plain", 415}} {
+	}{{"short", "short", "", "application/json", 400}, {"1234567", "1234567", "", "application/json", 400}, {"twelve-characters", "wrong", "", "application/json", 400}, {"twelve-characters", "twelve-characters", "http://evil.example", "application/json", 403}, {"twelve-characters", "twelve-characters", "", "text/plain", 415}} {
 		w = setupRequest(a, tc.p, tc.c, tc.o, tc.ct)
 		if w.Code != tc.code {
 			t.Fatal(tc, w.Code, w.Body)
@@ -91,5 +91,16 @@ func TestConcurrentInitialSetupNoOverwrite(t *testing.T) {
 		if (bcrypt.CompareHashAndPassword(hash, []byte(p)) == nil) != (codes[i] == 200) {
 			t.Fatal("incorrect winner", codes)
 		}
+	}
+}
+
+func TestWebPasswordSetupMinLength8(t *testing.T) {
+	s := NewStore(t.TempDir())
+	a := &App{store: s}
+	if w := setupRequest(a, "1234567", "1234567", "", "application/json"); w.Code != 400 {
+		t.Fatal("7-char password accepted", w.Code, w.Body)
+	}
+	if w := setupRequest(a, "passw0rd", "passw0rd", "http://router.local:9090", "application/json"); w.Code != 200 {
+		t.Fatal("8-char password rejected", w.Code, w.Body)
 	}
 }

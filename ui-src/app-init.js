@@ -1,6 +1,29 @@
+// Password fields get an eye toggle at the right edge: the input is wrapped
+// in a relative span and a button flips password/text without submitting.
+const passwordEyeSVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
+const passwordEyeOffSVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
+function decoratePasswordInputs(root){
+ (root||document).querySelectorAll('input[type="password"]:not([data-eye])').forEach(input=>{
+  input.dataset.eye='1';
+  const wrap=document.createElement('span');wrap.className='password-wrap';
+  input.parentNode.insertBefore(wrap,input);wrap.appendChild(input);
+  const button=document.createElement('button');
+  button.type='button';button.className='password-eye';button.innerHTML=passwordEyeSVG;
+  button.setAttribute('aria-label','Показать пароль');button.setAttribute('aria-pressed','false');
+  button.addEventListener('click',()=>{
+   const show=input.type==='password';
+   input.type=show?'text':'password';
+   button.innerHTML=show?passwordEyeOffSVG:passwordEyeSVG;
+   button.setAttribute('aria-pressed',String(show));
+   button.setAttribute('aria-label',show?'Скрыть пароль':'Показать пароль');
+  });
+  wrap.appendChild(button);
+ });
+}
 document.addEventListener('DOMContentLoaded',async()=>{
   $('sessionPendingDismiss').onclick=()=>stateCoordinator.acknowledgeUncertain();
   initPanelDisplay();
+  decoratePasswordInputs(document);
   geoUI.init();
   clientUI.init();
   subscriptionUI.init();
@@ -22,7 +45,7 @@ document.addEventListener('DOMContentLoaded',async()=>{
   $('setupForm').onsubmit=async e=>{
     e.preventDefault();if(setupPending)return;
     const password=$('setupPassword').value,confirm=$('setupConfirm').value,n=new TextEncoder().encode(password).length,error=$('setupError');error.textContent='';
-    if(n<12||n>72){error.textContent='Пароль должен содержать от 12 до 72 байт.';return}if(password!==confirm){error.textContent='Пароли не совпадают.';return}
+    if(n<8||n>72){error.textContent='Пароль должен содержать от 8 до 72 байт.';return}if(password!==confirm){error.textContent='Пароли не совпадают.';return}
     setupPending=true;const started=stateCoordinator.session(),controls=[$('setupSubmit'),$('setupPassword'),$('setupConfirm')];controls.forEach(c=>c.disabled=true);
     try{
       try{await api('/api/setup',{method:'POST',body:JSON.stringify({password,confirm})})}catch(err){
@@ -89,7 +112,7 @@ document.addEventListener('DOMContentLoaded',async()=>{
   $('changePasswordForm').onsubmit=async e=>{
     e.preventDefault();if(passwordChangePending)return;
     const current=$('currentPassword').value,password=$('newPassword').value,confirm=$('confirmPassword').value,error=$('changePasswordError'),n=new TextEncoder().encode(password).length;error.textContent='';
-    if(n<12||n>72){error.textContent='Новый пароль должен содержать от 12 до 72 байт.';return}if(password!==confirm){error.textContent='Новые пароли не совпадают.';return}
+    if(n<8||n>72){error.textContent='Новый пароль должен содержать от 8 до 72 байт.';return}if(password!==confirm){error.textContent='Новые пароли не совпадают.';return}
     const session=stateCoordinator.session(),controls=[$('currentPassword'),$('newPassword'),$('confirmPassword'),$('changePasswordSubmit')];passwordChangePending=true;controls.forEach(c=>c.disabled=true);
     try{
       await api('/api/change-password',{method:'POST',body:JSON.stringify({current,password,confirm})});
