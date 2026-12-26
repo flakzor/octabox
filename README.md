@@ -28,10 +28,10 @@
 ### Keenetic (Entware `aarch64-3.10`)
 
 ```sh
-curl -fsSL https://github.com/flakzor/octabox/releases/download/v1.0.9/octabox_1.0.9_aarch64-3.10.ipk -o /opt/tmp/octabox_1.0.9_aarch64-3.10.ipk
-opkg install /opt/tmp/octabox_1.0.9_aarch64-3.10.ipk
+curl -fsSL https://github.com/flakzor/octabox/releases/download/v1.0.10/octabox_1.0.10_aarch64-3.10.ipk -o /opt/tmp/octabox_1.0.10_aarch64-3.10.ipk
+opkg install /opt/tmp/octabox_1.0.10_aarch64-3.10.ipk
 ```
-*(Если на роутере нет `curl`, используйте `wget -O /opt/tmp/octabox_1.0.9_aarch64-3.10.ipk ...`)*
+*(Если на роутере нет `curl`, используйте `wget -O /opt/tmp/octabox_1.0.10_aarch64-3.10.ipk ...`)*
 
 После установки откройте панель в доверенной локальной сети: `http://<ip-роутера>:9090/`
 
@@ -44,8 +44,8 @@ opkg install /opt/tmp/octabox_1.0.9_aarch64-3.10.ipk
 ### Ubuntu 24.04 (`amd64`, SOCKS5)
 
 ```sh
-curl -fsSL https://github.com/flakzor/octabox/releases/download/v1.0.9/octabox_1.0.9_amd64.deb -o /tmp/octabox_1.0.9_amd64.deb
-sudo dpkg -i /tmp/octabox_1.0.9_amd64.deb
+curl -fsSL https://github.com/flakzor/octabox/releases/download/v1.0.10/octabox_1.0.10_amd64.deb -o /tmp/octabox_1.0.10_amd64.deb
+sudo dpkg -i /tmp/octabox_1.0.10_amd64.deb
 ```
 
 Управление службой (подробнее см. [`docs/ubuntu.md`](docs/ubuntu.md)):
