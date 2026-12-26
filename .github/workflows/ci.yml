@@ -1,0 +1,32 @@
+name: CI
+
+# Проверки перед мержем: PR и push в main. Релизный workflow
+# (.github/workflows/release.yml) тесты не заменяет — он публикует версию
+# только если её ещё нет, и потому тесты при обычном push в main пропускает.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: Check web bundle, vet and test
+        run: |
+          set -eu
+          sh scripts/build-web.sh --check
+          go vet ./...
+          go test ./...
