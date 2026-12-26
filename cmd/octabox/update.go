@@ -53,6 +53,20 @@ func updateLock(dir string) (*os.File, error) {
 	}
 	return f, nil
 }
+// savePendingPackage публикует проверенный пакет как pending вместе с
+// pending.json. Общий путь для загрузки файлом и скачивания с GitHub.
+func savePendingPackage(dir, tmp string, info updateInfo) error {
+	if err := os.Rename(tmp, filepath.Join(dir, pendingPackageName())); err != nil {
+		return fmt.Errorf("не удалось сохранить пакет")
+	}
+	meta, _ := json.Marshal(info)
+	if err := atomicWrite(filepath.Join(dir, "pending.json"), meta, 0600); err != nil {
+		_ = os.Remove(filepath.Join(dir, pendingPackageName()))
+		return fmt.Errorf("не удалось сохранить сведения о пакете")
+	}
+	return nil
+}
+
 func (a *App) uploadUpdate(w http.ResponseWriter, r *http.Request) {
 	a.uploadUpdateIn(w, r, updateDirDefault())
 }
