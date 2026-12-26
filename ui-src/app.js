@@ -97,10 +97,10 @@ function render(){
       <div class="profile-inbounds"><div class="profile-inbounds-heading"><span>ПРИВЯЗАННЫЕ ВХОДЫ</span><span>${assigned.length}</span></div>${assigned.length?`<div class="profile-inbound-list">${badges}</div>`:p.subscriptionId?'':'<p class="profile-inbound-empty">Нет прямых привязок</p>'}${p.subscriptionId?`<p class="profile-group-membership">Участвует в подписке: ${esc((state.settings.subscriptions||[]).find(s=>s.id===p.subscriptionId)?.name||'Подписка')}${p.subscriptionMissing?' · не найден в подписке':''}</p>`:''}${memberGroups.length?`<p class="profile-group-membership">Участвует в группе: ${memberGroups.map(g=>esc(g.name)).join(', ')}</p>`:''}</div>
       <div class="actions">
         <button type="button" class="switch-control profile-toggle" role="switch" aria-checked="${p.enabled}" aria-label="${p.enabled?'Выключить':'Включить'} профиль ${esc(p.name)}" data-act="toggle" data-id="${esc(p.id)}"></button>
-        <button class="small ghost" data-act="test" data-id="${p.id}">Тест</button>
-        <button class="small ghost" data-act="speed" data-id="${esc(p.id)}">Скорость</button>
-        <button class="small ghost" data-act="edit" data-id="${p.id}">Изменить</button>
-        <button class="small danger" data-act="delete" data-id="${p.id}">Удалить</button>
+        <button type="button" class="small ghost" data-act="test" data-id="${p.id}">Тест</button>
+        <button type="button" class="small ghost" data-act="speed" data-id="${esc(p.id)}">Скорость</button>
+        <button type="button" class="small ghost" data-act="edit" data-id="${p.id}">Изменить</button>
+        <button type="button" class="small danger" data-act="delete" data-id="${p.id}">Удалить</button>
       </div>`;
     el._profileSignature=signature;let node=el;
     if(previous){previous.replaceWith(el);existing.delete(p.id)}
