@@ -1,6 +1,6 @@
 // Profile editor state and helpers are private to this instance.
 function createProfileEditorUI({$,api,confirmPanel,esc,getProfileHelpUI,getState}){
-let editDraft=null, patternDirty=false, patternReady=false, patternGeneration=0, profileDirty=false, editRevision=0;
+let editDraft=null, patternDirty=false, patternReady=false, patternGeneration=0, profileDirty=false, editRevision=0, editPreviousFocus=null, editAppWasInert=false;
 // The backing value keeps the existing ordered, comma-separated API representation.
 function setupALPN(input){
  const defaults=['h2','http/1.1','h3','h3-29','spdy/3.1'];
@@ -188,10 +188,11 @@ function resizeLinkField(field){if(!field||!field.getClientRects().length)return
 function resizeVisibleLinks(){for(const id of ['links','editLink'])resizeLinkField($(id))}
 window.addEventListener('resize',resizeVisibleLinks);
 function openEdit(p){
+ editPreviousFocus=document.activeElement;editAppWasInert=$('app').inert;
  patternGeneration++;editRevision++;editDraft=structuredClone(p);patternDirty=false;patternReady=false;$('fillProfileMessage').textContent='';$('fillProfileMessage').className='hint';$('editId').value=p.id;$('editName').value=p.name;$('editEnabled').checked=!!p.enabled;$('editLink').value=p.link||'';
- $('editTitle').textContent=(p.id?'Профиль: ':'Новый профиль: ')+p.type;const info=getProfileHelpUI().info(p.type);$('showProfileHelp').classList.toggle('hidden',!info);$('showProfileHelp').textContent=info?'Справка по '+info.name:'Справка по протоколу';$('editError').textContent='';$('profileRisk').textContent='';$('profileRisk').classList.add('hidden');fillEditFields(editDraft);updateProfileRisk(editDraft);profileDirty=false;$('editModal').classList.remove('hidden');resizeLinkField($('editLink'));
+ $('editTitle').textContent=(p.id?'Профиль: ':'Новый профиль: ')+p.type;const info=getProfileHelpUI().info(p.type);$('showProfileHelp').classList.toggle('hidden',!info);$('showProfileHelp').textContent=info?'Справка по '+info.name:'Справка по протоколу';$('editError').textContent='';$('profileRisk').textContent='';$('profileRisk').classList.add('hidden');fillEditFields(editDraft);updateProfileRisk(editDraft);profileDirty=false;$('editModal').classList.remove('hidden');$('app').inert=true;$('editModal').querySelector('.modal-card').scrollTop=0;$('editName').focus();resizeLinkField($('editLink'));
 }
-function closeEdit(){patternGeneration++;editRevision++;profileDirty=false;$('editModal').classList.add('hidden');}
+async function closeEdit(force=false){if(force!==true&&profileDirty&&!await confirmPanel('Отменить несохранённые изменения профиля?',{title:'Несохранённый профиль',accept:'Отменить изменения'}))return;patternGeneration++;editRevision++;profileDirty=false;$('editModal').classList.add('hidden');$('app').inert=editAppWasInert;const focusBack=editPreviousFocus;editPreviousFocus=null;if(focusBack?.isConnected&&!focusBack.disabled&&!focusBack.closest('.modal.hidden'))focusBack.focus();else $('showAdd')?.focus();}
 function applyParsedProfilePreview(draft,parsed,link){
  patternGeneration++;patternReady=false;patternDirty=false;
  draft[draft.type]=structuredClone(parsed[parsed.type]);draft.link=link;
@@ -211,7 +212,7 @@ function showProfileServerError(message,p){$('editError').textContent=message;co
 
 function busyLabel(button,text){if(!button||button.classList.contains('profile-toggle'))return ()=>{};const old=button.textContent;button.textContent=text;return ()=>{button.textContent=old}}
 
-return Object.freeze({inboundHelp,addFieldHelp,addInboundHelp,validateMieruBindings,currentPattern,newManualProfile,resizeLinkField,openEdit,closeEdit,applyParsedProfilePreview,profileRiskMessages,updateProfileRisk,confirmApply,clearFieldIssue,showFieldIssue,validationText,showProfileServerError,busyLabel,getDraft:()=>editDraft,getRevision:()=>editRevision,isDirty:()=>profileDirty,isPatternDirty:()=>patternDirty,isPatternReady:()=>patternReady,markLinkEdited:()=>{editRevision++},markFieldEdited:()=>{editRevision++;profileDirty=true}});
+return Object.freeze({inboundHelp,addFieldHelp,addInboundHelp,validateMieruBindings,currentPattern,newManualProfile,resizeLinkField,openEdit,closeEdit,applyParsedProfilePreview,profileRiskMessages,updateProfileRisk,confirmApply,clearFieldIssue,showFieldIssue,validationText,showProfileServerError,busyLabel,getDraft:()=>editDraft,getRevision:()=>editRevision,isDirty:()=>profileDirty,isPatternDirty:()=>patternDirty,isPatternReady:()=>patternReady,markLinkEdited:()=>{editRevision++;profileDirty=true},markFieldEdited:()=>{editRevision++;profileDirty=true}});
 }
 const profileEditorUI=createProfileEditorUI({$,api,confirmPanel,esc,getProfileHelpUI:()=>profileHelpUI,getState:()=>state});
 const {inboundHelp,addFieldHelp,addInboundHelp,validateMieruBindings,currentPattern,newManualProfile,resizeLinkField,openEdit,closeEdit,applyParsedProfilePreview,profileRiskMessages,updateProfileRisk,confirmApply,clearFieldIssue,showFieldIssue,validationText,showProfileServerError,busyLabel}=profileEditorUI;

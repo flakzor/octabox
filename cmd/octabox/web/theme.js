@@ -10,7 +10,7 @@
    const prev=localStorage.getItem(legacyKey);
    if(prev==='dark'||prev==='light'){savedTheme=prev;localStorage.setItem(key,prev)}
   }
-  if(savedTheme==='dark')theme='dark';
+  if(savedTheme==='dark'||(savedTheme===null&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches))theme='dark';
  } catch(e){}
  try {
   let savedFont=localStorage.getItem(fontKey);

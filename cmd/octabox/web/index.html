@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Octabox</title>
-<link rel="icon" type="image/svg+xml" href="/favicon.svg?v=1.0.5">
-<script src="/theme.js?v=1.0.5"></script>
-<link rel="stylesheet" href="/style.css?v=1.0.5">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg?v=1.0.6">
+<script src="/theme.js?v=1.0.6"></script>
+<link rel="stylesheet" href="/style.css?v=1.0.6">
 </head>
 <body>
 <div id="login" class="login hidden">
@@ -16,9 +16,9 @@
       <h1 class="octa-logo octa-logo-login"><span class="octa-logo-mark" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="octaLoginE" x1="6" y1="6" x2="42" y2="42" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#8b7dff"/><stop offset="100%" stop-color="#5848db"/></linearGradient><linearGradient id="octaLoginM" x1="22" y1="18" x2="42" y2="36" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#58efc3"/><stop offset="100%" stop-color="#20b288"/></linearGradient></defs><path d="M26 6 L42 13 V35 L22 42 L6 35 V13 Z" fill="#6555e7" fill-opacity="0.09"/><path d="M26 6 V28 M26 28 L6 35 M26 28 L42 35" stroke="var(--octa-back-edge)" stroke-width="1.8" stroke-dasharray="2.4 2.4" stroke-linecap="round"/><path d="M26 6 L42 13 L22 20 L6 13 Z" stroke="url(#octaLoginE)" stroke-width="2.5" stroke-linejoin="round"/><path d="M6 13 V35 L22 42 L42 35 V13" stroke="url(#octaLoginE)" stroke-width="2.5" stroke-linejoin="round"/><path d="M22 20 V42" stroke="url(#octaLoginM)" stroke-width="3" stroke-linecap="round"/><circle cx="26" cy="28" r="2.7" fill="var(--octa-back-node)"/><circle cx="26" cy="6" r="3" fill="#7c6df7"/><circle cx="42" cy="13" r="3" fill="#44e2b4"/><circle cx="6" cy="13" r="3" fill="#6555e7"/><circle cx="6" cy="35" r="3" fill="#5848db"/><circle cx="42" cy="35" r="3" fill="#32c99c"/><circle cx="22" cy="42" r="3.1" fill="#26b88d"/><circle cx="22" cy="20" r="3.6" fill="#4cf0c1" stroke="var(--octa-vertex-ring)" stroke-width="1.4"/></svg></span><span class="octa-logo-text"><span class="octa-wordmark"><span class="octa-wordmark-a">Octa</span><span class="octa-wordmark-b">box</span></span><small class="octa-sub">ПАНЕЛЬ УПРАВЛЕНИЯ</small></span></h1>
     </div>
     <p class="login-subtitle">Введите пароль панели.</p>
-    <input id="password" type="password" autocomplete="current-password" placeholder="Пароль" required>
+    <input id="password" type="password" autocomplete="current-password" placeholder="Пароль" aria-label="Пароль" required>
     <button type="submit">Войти</button>
-    <p id="loginError" class="error"></p>
+    <p id="loginError" class="error" role="alert"></p>
   </form>
   <form id="setupForm" class="card login-card hidden">
     <div class="setup-brand-wrap">
@@ -237,12 +237,12 @@
       <button id="start">Запустить</button>
       <button id="stop" class="ghost">Остановить</button>
       <button id="restart">Перезапустить</button>
-      <button id="apply" class="ghost">Применить конфигурацию</button>
+      <button id="apply" class="ghost">Применить конфигурацию</button><a class="button ghost" href="/api/diagnostics">Скачать диагностику</a>
     </div>
   </div>
   <div class="card diag-card">
     <div class="diag-head"><div class="diag-title-wrap"><span class="diag-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 8h8M8 12h8M8 16h5"/></svg></span><div><h2>Журнал работы</h2><p>Последние загруженные записи панели и ядра</p></div></div></div>
-    <div class="log-toolbar"><div class="log-filters"><label>Уровень<select id="logFilter"><option value="all">Все записи</option><option value="warn">Предупреждения и ошибки</option><option value="error">Ошибки</option></select></label><label class="log-search">Поиск<input id="logSearch" type="search" placeholder="Найти в журнале"></label></div><div class="log-actions"><button id="reloadLogs" class="ghost" type="button"><span aria-hidden="true">↻</span> Обновить</button><button id="clearLogs" class="danger" type="button">Очистить журнал</button><label class="check log-auto"><input type="checkbox" id="autoLogs" checked> Автообновление</label></div></div><p class="hint log-note">Удаляется текущий журнал и архивы панели. После очистки новые записи могут появиться снова. Отдельные журналы ошибки удаления не затрагиваются.</p><p id="logFreshness" class="hint" role="status" aria-live="polite"></p><p id="logError" class="error"></p>
+    <div class="log-toolbar"><div class="log-filters"><label>Уровень<select id="logFilter"><option value="all">Все записи</option><option value="warn">Предупреждения и ошибки</option><option value="error">Ошибки</option></select></label><label class="log-search">Поиск<input id="logSearch" type="search" placeholder="Найти в журнале"></label></div><div class="log-actions"><button id="reloadLogs" class="ghost" type="button"><span aria-hidden="true">↻</span> Обновить</button><button id="clearLogs" class="danger" type="button">Очистить журнал</button><label class="check log-auto"><input type="checkbox" id="autoLogs" checked> Автообновление</label></div></div><p class="hint log-note">Удаляется текущий журнал и архивы панели. После очистки новые записи могут появиться снова. Отдельные журналы ошибки удаления не затрагиваются.</p><p id="logFreshness" class="hint" role="status" aria-live="polite"></p><p id="logError" class="error" role="alert"></p>
     <pre id="logs" class="logs"></pre><details class="settings-advanced"><summary>Как понимать частые записи</summary><p class="hint"><code>socks5: unsupported command</code> — клиент отправил неподдерживаемую SOCKS-команду; это не доказывает сбой всего туннеля.</p><p class="hint"><code>connection download closed</code> — конкретное соединение закрылось при передаче; причин может быть несколько.</p><p class="hint">Одиночная ошибка не обязательно означает неисправность. Смотрите на частоту и проверяйте, воспроизводится ли проблема. Фильтр и поиск действуют только на последние загруженные строки, а не на все архивы.</p></details>
   </div>
 </section>
@@ -308,7 +308,7 @@
   <div class="row"><button type="submit">Далее</button><button type="button" id="cancelAddProfile" class="ghost">Отмена</button></div>
  </form>
 </div>
-<div id="editModal" class="modal hidden">
+<div id="editModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="editTitle">
   <form id="editForm" class="card modal-card">
     <div class="edit-heading"><h2 id="editTitle">Профиль</h2><button type="button" id="showProfileHelp" class="profile-help-link" aria-haspopup="dialog">Справка по протоколу</button></div>
     <input type="hidden" id="editId">
@@ -341,6 +341,6 @@
  </div>
 </dialog>
 <div id="toast" class="toast hidden" role="status" aria-live="polite" aria-atomic="true"></div>
-<script src="/app.js?v=1.0.5"></script>
+<script src="/app.js?v=1.0.6"></script>
 </body>
 </html>

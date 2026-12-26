@@ -510,7 +510,17 @@ func atomicWrite(path string, data []byte, perm os.FileMode) error {
 	if err = f.Close(); err != nil {
 		return err
 	}
-	return os.Rename(tmp, path)
+	if err = os.Rename(tmp, path); err != nil {
+		return err
+	}
+	// Best effort: persist the rename itself so a power loss cannot silently
+	// resurrect the previous file. A sync failure here must not fail a save
+	// that has already been renamed into place.
+	if dir, err := os.Open(filepath.Dir(path)); err == nil {
+		_ = dir.Sync()
+		_ = dir.Close()
+	}
+	return nil
 }
 
 func (s *Store) SaveSettings() error {
