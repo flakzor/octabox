@@ -54,24 +54,6 @@ sudo systemctl {start|stop|restart|status} octabox
 sudo /usr/sbin/octabox -set-password
 ```
 
-## Переход со старых пакетов `sbx-keenetic` / `sbx-panel`
-
-При первой установке **Octabox** на устройство, где ранее стоял `sbx-keenetic` или `sbx-panel`, скрипт установки автоматически:
-1. Остановит и отключит автозапуск старой службы (`sbx-keenetic` / `sbx-panel`).
-2. Скопирует `settings.json`, `profiles.json`, `password.hash` и `clients.json` в новый каталог (`/opt/etc/octabox/` или `/etc/octabox/`), сохранив старый каталог нетронутым как резервную копию.
-3. При первом запуске автоматически обновит стандартные пути ядра/логов на пути `octabox` (пользовательские кастомные пути не затрагиваются).
-
-После проверки работы панели старый пакет можно удалить:
-```sh
-# Keenetic:
-opkg remove sbx-keenetic
-
-# Ubuntu:
-sudo apt remove sbx-panel
-```
-
-> Дальнейшие обновления Octabox выполняются прямо из веб-интерфейса: **Настройки → Обновление**.
-
 ## Структура репозитория
 
 ```text
