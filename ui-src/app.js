@@ -119,6 +119,8 @@ function render(){
   $('autoStart').checked=!!s.autoStart;$('logLevel').value=s.logLevel||'info';$('logMaxSizeMB').value=s.logMaxSizeMB||5;$('logMaxFiles').value=s.logMaxFiles||2;$('testUrl').value=s.testUrl||'';$('testUrl2').value=s.testUrl2||'';
   $('tunWarning').classList.toggle('hidden',state.platform==='ubuntu'||!!state.tunAvailable);
   $('certStore').value=s.certificateStore||'system';
+  const rawFont=String(s.uiFont||'').trim().toLowerCase();let savedFontLS=null;try{savedFontLS=localStorage.getItem('octabox-font')}catch(e){}
+  $('uiFont').value=['golos','inter','rubik','roboto','overpass','onest','ibm-plex-sans','manrope','nunito-sans','fira-sans','ubuntu','pt-sans'].includes(rawFont)?rawFont:(rawFont==='system'&&savedFontLS==='system'?'system':'pt-sans');window.applyUiFont?.($('uiFont').value);
   $('certPath').value=s.certificatePath||'';
   $('certificate').value=s.certificate||'';
   $('webListen').value=s.webListen||'';
