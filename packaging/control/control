@@ -1,5 +1,5 @@
 Package: octabox
-Version: 1.0.19
+Version: 1.0.20
 Depends: libc
 Section: net
 Priority: optional
