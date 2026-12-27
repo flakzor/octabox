@@ -330,7 +330,9 @@ const legacyGoogleURL326 = "https://www.gstatic.com/generate_204"
 func normalizeUIFont(raw string) (string, bool) {
 	v := strings.ToLower(strings.TrimSpace(raw))
 	switch v {
-	case "", "system":
+	case "":
+		return "pt-sans", true
+	case "system":
 		return "system", true
 	case "golos", "inter", "rubik", "roboto",
 		"overpass", "onest", "ibm-plex-sans", "manrope",

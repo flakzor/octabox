@@ -49,8 +49,8 @@ func TestSettingsUIFontValidation(t *testing.T) {
 		t.Fatalf("empty font rejected: %d %s", w.Code, w.Body.String())
 	}
 	after, _ := store.Snapshot()
-	if after.UIFont != "system" {
-		t.Fatalf("empty font not normalized: %q", after.UIFont)
+	if after.UIFont != "pt-sans" {
+		t.Fatalf("empty font not normalized to default pt-sans: %q", after.UIFont)
 	}
 	if w := post("  IBM-PLEX-SANS "); w.Code != 200 {
 		t.Fatalf("IBM-PLEX-SANS rejected: %d %s", w.Code, w.Body.String())

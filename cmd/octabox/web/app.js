@@ -119,6 +119,8 @@ function render(){
   $('autoStart').checked=!!s.autoStart;$('logLevel').value=s.logLevel||'info';$('logMaxSizeMB').value=s.logMaxSizeMB||5;$('logMaxFiles').value=s.logMaxFiles||2;$('testUrl').value=s.testUrl||'';$('testUrl2').value=s.testUrl2||'';
   $('tunWarning').classList.toggle('hidden',state.platform==='ubuntu'||!!state.tunAvailable);
   $('certStore').value=s.certificateStore||'system';
+  const rawFont=String(s.uiFont||'').trim().toLowerCase();let savedFontLS=null;try{savedFontLS=localStorage.getItem('octabox-font')}catch(e){}
+  $('uiFont').value=['golos','inter','rubik','roboto','overpass','onest','ibm-plex-sans','manrope','nunito-sans','fira-sans','ubuntu','pt-sans'].includes(rawFont)?rawFont:(rawFont==='system'&&savedFontLS==='system'?'system':'pt-sans');window.applyUiFont?.($('uiFont').value);
   $('certPath').value=s.certificatePath||'';
   $('certificate').value=s.certificate||'';
   $('webListen').value=s.webListen||'';
@@ -649,7 +651,7 @@ async function saveSettings(e){
  e?.preventDefault();if(settingsSaving)return;settingsSaving=true;$('settingsSaveFeedback').classList.add('hidden');const form=e?.currentTarget||$('settingsForm'),section=form.dataset.settingsSection||'general',operationButton=form.querySelector('[type=submit]'),savedRevision=settingsRevision;if(operationButton)operationButton.disabled=true;try{
   e?.preventDefault();
   const s=structuredClone(getState().settings);
-  if(section==='general'){s.autoStart=$('autoStart').checked;s.logLevel=$('logLevel').value;s.logMaxSizeMB=Number($('logMaxSizeMB').value);s.logMaxFiles=Number($('logMaxFiles').value);s.testUrl=$('testUrl').value.trim();s.testUrl2=$('testUrl2').value.trim()}
+  if(section==='general'){s.autoStart=$('autoStart').checked;s.logLevel=$('logLevel').value;s.logMaxSizeMB=Number($('logMaxSizeMB').value);s.logMaxFiles=Number($('logMaxFiles').value);s.testUrl=$('testUrl').value.trim();s.testUrl2=$('testUrl2').value.trim();s.uiFont=$('uiFont').value}
   if(section==='tls'){s.certificateStore=$('certStore').value;s.certificatePath=$('certPath').value.trim();s.certificate=$('certificate').value.trim()}
   if(section==='web')s.webListen=$('webListen').value.trim();
   const addressChanged=s.webListen!==getState().settings.webListen;
@@ -1146,7 +1148,7 @@ document.addEventListener('DOMContentLoaded',async()=>{
   $('fillProfileButton').onclick=profileFillUI.fill;$('clearProfileLink').onclick=()=>{$('editLink').value='';resizeLinkField($('editLink'));$('fillProfileMessage').textContent='';$('fillProfileMessage').className='hint';profileEditorUI.markLinkEdited();$('editLink').focus()};
   $('editForm').addEventListener('input',e=>{if(e.target.id==='editLink'){profileEditorUI.markLinkEdited();$('fillProfileMessage').textContent='';return}profileEditorUI.markFieldEdited();clearFieldIssue(e.target);$('editError').textContent='';if(profileEditorUI.getDraft())updateProfileRisk(profileEditorUI.getDraft())});$('editForm').addEventListener('change',e=>{if(e.target.id==='editLink'){profileEditorUI.markLinkEdited();return}profileEditorUI.markFieldEdited();clearFieldIssue(e.target);$('editError').textContent='';if(profileEditorUI.getDraft())updateProfileRisk(profileEditorUI.getDraft())});
   $('editModal').onclick=e=>{if(e.target===$('editModal'))closeEdit();};$('editModal').addEventListener('keydown',e=>{if(e.key==='Escape'){if(panelSelectUI.getOpenSelect()){panelSelectUI.getOpenSelect().close(true);return}e.preventDefault();closeEdit()}else if(e.key==='Tab'){const nodes=[...$('editModal').querySelectorAll('button:not([disabled]),input:not([disabled]):not([type=hidden]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])')].filter(x=>x.getClientRects().length&&!x.closest('[inert]'));if(!nodes.length)return;const first=nodes[0],last=nodes[nodes.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus()}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus()}}});
-  groupUI.init();$('closeTest').onclick=closeTest;$('speedStart').onclick=runSpeedTest;$('speedClose').onclick=closeSpeedTest;document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('testModal').classList.contains('hidden'))closeTest();if(e.key==='Escape'&&!$('speedModal').classList.contains('hidden'))closeSpeedTest()});['settingsForm','tlsSettingsForm','webSettingsForm'].forEach(id=>{const f=$(id);f.addEventListener('input',settingsUI.markDirty);f.addEventListener('change',settingsUI.markDirty);f.onsubmit=settingsUI.save});
+  groupUI.init();$('closeTest').onclick=closeTest;$('speedStart').onclick=runSpeedTest;$('speedClose').onclick=closeSpeedTest;document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('testModal').classList.contains('hidden'))closeTest();if(e.key==='Escape'&&!$('speedModal').classList.contains('hidden'))closeSpeedTest()});['settingsForm','tlsSettingsForm','webSettingsForm'].forEach(id=>{const f=$(id);f.addEventListener('input',settingsUI.markDirty);f.addEventListener('change',settingsUI.markDirty);f.onsubmit=settingsUI.save});$('uiFont').addEventListener('change',e=>window.applyUiFont?.(e.target.value));
   let uninstallPending=false;
   $('uninstallForm').onsubmit=async e=>{
     e.preventDefault();if(uninstallPending)return;

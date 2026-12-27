@@ -7,7 +7,7 @@ async function saveSettings(e){
  e?.preventDefault();if(settingsSaving)return;settingsSaving=true;$('settingsSaveFeedback').classList.add('hidden');const form=e?.currentTarget||$('settingsForm'),section=form.dataset.settingsSection||'general',operationButton=form.querySelector('[type=submit]'),savedRevision=settingsRevision;if(operationButton)operationButton.disabled=true;try{
   e?.preventDefault();
   const s=structuredClone(getState().settings);
-  if(section==='general'){s.autoStart=$('autoStart').checked;s.logLevel=$('logLevel').value;s.logMaxSizeMB=Number($('logMaxSizeMB').value);s.logMaxFiles=Number($('logMaxFiles').value);s.testUrl=$('testUrl').value.trim();s.testUrl2=$('testUrl2').value.trim()}
+  if(section==='general'){s.autoStart=$('autoStart').checked;s.logLevel=$('logLevel').value;s.logMaxSizeMB=Number($('logMaxSizeMB').value);s.logMaxFiles=Number($('logMaxFiles').value);s.testUrl=$('testUrl').value.trim();s.testUrl2=$('testUrl2').value.trim();s.uiFont=$('uiFont').value}
   if(section==='tls'){s.certificateStore=$('certStore').value;s.certificatePath=$('certPath').value.trim();s.certificate=$('certificate').value.trim()}
   if(section==='web')s.webListen=$('webListen').value.trim();
   const addressChanged=s.webListen!==getState().settings.webListen;
