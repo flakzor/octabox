@@ -504,6 +504,7 @@ dialog.confirm-modal{position:fixed;inset:0;width:100%;height:100%;max-width:non
 .route-arrow,.monitor-arrow,.group-member-arrow{display:block;width:1em;height:1em;flex:none}
 .monitor-arrow,.group-member-arrow{width:1.15em;height:1.15em}
 :root[data-theme="dark"] .monitor-arrow{color:#b6c2d6}
+@media(max-width:700px){.route-arrow,.monitor-arrow,.group-member-arrow{width:auto;height:auto}.status-metric:nth-child(4){order:2}.status-metric:nth-child(2){order:3}.status-metric:nth-child(3){order:4}}
 
 /* Reserve space for freshness so group and inbound cards do not shift. */
 .runtime-freshness{min-height:1.5em;margin:0 0 5px;font-size:11px;line-height:1.4;color:#586a81;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}

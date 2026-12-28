@@ -965,6 +965,7 @@ return Object.freeze({moveNodePreservingFocus,syncMonitorNode,syncFragmentHTML,s
 const domSyncUI=createDomSyncUI({setHTML});
 const {moveNodePreservingFocus,syncMonitorNode,syncFragmentHTML,syncClientCards}=domSyncUI;
 // The monitor owns its snapshot, timer and request generations.
+function arrowSVG(cls){if(window.matchMedia&&matchMedia('(max-width:700px)').matches)return '<span class="'+cls+'" aria-hidden="true">→</span>';return '<svg class="'+cls+'" width="1em" height="1em" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2.5 10.85h14.4V7.7L21.5 12l-4.6 4.3v-3.15H2.5Z" fill="currentColor"/></svg>'}
 function createMonitorUI({$,apiLive,esc,fmtTime,liveCache,liveReady,liveRecent,setHTML,setText,moveNodePreservingFocus,syncMonitorNode,syncFragmentHTML,panelOrderedItems,applyPanelOrder,getState,getLiveGeneration,getInboundUI,getOpenSelect,getLogUI}){
 // Read-only connection monitor. Rates are deltas, not active probes.
 let monitorSnapshot=null,monitorPrevious=null,monitorInflight=false,monitorEpoch=0,monitorPage=0,monitorShowingCached=false,monitorFailed=false,monitorQuickTimer=null;
@@ -985,7 +986,6 @@ function monitorIn(c){const v=String(c.metadata?.type||'');const i=v.indexOf('/'
 function monitorOut(c){const chain=Array.isArray(c.chains)?c.chains:[];return chain.find(v=>v.startsWith('profile-'))||chain.find(v=>v.startsWith('fallback-'))||chain[0]||''}
 function monitorEntity(id,map){return map.get(id)||{id,name:id||'Неизвестно',type:''}}
 function monitorBadge(entity,isIn){let type=String(entity.type||'').toLowerCase();if(type==='socks')type='socks5';const cls=type==='tun'||type==='fallback'?'tun':type==='socks5'||type==='urltest'||type==='direct'?'socks':'';return type?`<span class="${isIn||cls?'profile-inbound '+cls:'outbound-protocol-badge'}">${esc(type.toUpperCase())}</span>`:''}
-function arrowSVG(cls){return '<svg class="'+cls+'" width="1em" height="1em" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2.5 10.85h14.4V7.7L21.5 12l-4.6 4.3v-3.15H2.5Z" fill="currentColor"/></svg>'}
 function monitorChain(c,maps){const inp=monitorEntity(monitorIn(c),maps.ins),chain=Array.isArray(c.chains)?c.chains:[];const tags=chain.slice().reverse().map(id=>monitorEntity(id,maps.outs));return `<div class="monitor-chain">${monitorBadge(inp,true)}<span class="monitor-chain-name">${esc(inp.name)}</span>${tags.length?arrowSVG('monitor-arrow'):''}${tags.map((v,i)=>`${i?arrowSVG('monitor-arrow'):''}${monitorBadge(v,false)}<span class="monitor-chain-name">${esc(v.type==='fallback'||v.type==='urltest'?'Группа · '+v.name:v.name)}</span>`).join('')}</div>`}
 // Configuration is independent of the live connection snapshot.
 function renderSavedBindings(){
