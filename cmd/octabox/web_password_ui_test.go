@@ -39,7 +39,8 @@ func TestPasswordMinLengthAndEye107(t *testing.T) {
 		"decoratePasswordInputs",
 		"Пароль должен содержать от 8 до 72 байт.",
 		"Новый пароль должен содержать от 8 до 72 байт.",
-		`class="route-arrow" aria-hidden="true">→</span>`,
+		"function arrowSVG(cls)",
+		"arrowSVG('route-arrow')",
 	} {
 		if !strings.Contains(string(bundle), want) {
 			t.Fatalf("app.js missing %q", want)
@@ -47,6 +48,7 @@ func TestPasswordMinLengthAndEye107(t *testing.T) {
 	}
 	for _, want := range []string{
 		".route-arrow{font-size:19px;color:#a7afbe}",
+		".route-arrow,.monitor-arrow,.group-member-arrow{width:1em;height:1em;flex:none}",
 		".password-wrap>input{padding-right:46px}",
 		".password-wrap>button.password-eye{position:absolute",
 		".password-wrap>button.password-eye:hover{",
