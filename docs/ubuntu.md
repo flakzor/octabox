@@ -5,8 +5,8 @@
 ## Первая установка
 
 ```sh
-curl -fsSL https://github.com/flakzor/octabox/releases/download/v1.0.22/octabox_1.0.22_amd64.deb -o /tmp/octabox_1.0.22_amd64.deb
-sudo dpkg -i /tmp/octabox_1.0.22_amd64.deb
+curl -fsSL https://github.com/flakzor/octabox/releases/download/v1.0.23/octabox_1.0.23_amd64.deb -o /tmp/octabox_1.0.23_amd64.deb
+sudo dpkg -i /tmp/octabox_1.0.23_amd64.deb
 sudo systemctl status octabox --no-pager
 ```
 
