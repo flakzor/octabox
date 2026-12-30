@@ -96,19 +96,20 @@ jobs:
           timeout 20 strace -f -o /tmp/st.txt ./sing-box-amd64 version >> version.txt 2>&1
           echo "strace-run done" >> version.txt
           tail -40 /tmp/st.txt >> version.txt 2>/dev/null
-          echo "=== diagnostic build B: gcc -m64 + GNU ld, full tags ===" >> version.txt
-          export GOOS=linux GOARCH=amd64 CGO_ENABLED=1 GOTOOLCHAIN=local CC='gcc -m64' CXX='g++ -m64'
-          export CGO_LDFLAGS=''
-          go build -p 2 -tags "$CORE_TAGS" -ldflags "-s -w -checklinkname=0 -X github.com/sagernet/sing-box/constant.Version=$CORE_VERSION" -o /tmp/sing-box-diagB ./cmd/sing-box > /tmp/diagB.log 2>&1; echo "diagB build ec=$?" >> version.txt
-          grep -m 15 -E 'error|undefined|cannot|incompatible' /tmp/diagB.log >> version.txt 2>/dev/null
-          timeout 15 env GOTRACEBACK=all /tmp/sing-box-diagB version >> version.txt 2>&1
-          echo "diagB run ec=$?" >> version.txt
-          echo "=== diagnostic build C: pure Go CGO_ENABLED=0 ===" >> version.txt
-          export CGO_ENABLED=0 CC= CXX=
-          go build -p 2 -tags "$CORE_TAGS" -ldflags "-s -w -checklinkname=0 -X github.com/sagernet/sing-box/constant.Version=$CORE_VERSION" -o /tmp/sing-box-diagC ./cmd/sing-box > /tmp/diagC.log 2>&1; echo "diagC build ec=$?" >> version.txt
-          grep -m 15 -E 'error|undefined|cannot|incompatible' /tmp/diagC.log >> version.txt 2>/dev/null
-          timeout 15 env GOTRACEBACK=all /tmp/sing-box-diagC version >> version.txt 2>&1
-          echo "diagC run ec=$?" >> version.txt
+          echo "=== diagnostic D: clang + GNU ld (bfd), full tags ===" >> version.txt
+          export GOOS=linux GOARCH=amd64 CGO_ENABLED=1 GOTOOLCHAIN=local CC=clang CXX=clang++
+          export CGO_LDFLAGS='-fuse-ld=bfd'
+          go build -p 2 -tags "$CORE_TAGS" -ldflags "-s -w -checklinkname=0 -X github.com/sagernet/sing-box/constant.Version=$CORE_VERSION" -o /tmp/sing-box-diagD ./cmd/sing-box > /tmp/diagD.log 2>&1; echo "diagD build ec=$?" >> version.txt
+          tail -20 /tmp/diagD.log >> version.txt 2>/dev/null
+          timeout 15 env GOTRACEBACK=all /tmp/sing-box-diagD version >> version.txt 2>&1
+          echo "diagD run ec=$?" >> version.txt
+          echo "=== diagnostic E: clang + lld, tags without with_quic (no cronet) ===" >> version.txt
+          export CGO_LDFLAGS='-fuse-ld=lld -Wl,--threads=1'
+          TAGS3=$(echo "$CORE_TAGS" | sed 's/with_quic,//')
+          go build -p 2 -tags "$TAGS3" -ldflags "-s -w -checklinkname=0 -X github.com/sagernet/sing-box/constant.Version=$CORE_VERSION" -o /tmp/sing-box-diagE ./cmd/sing-box > /tmp/diagE.log 2>&1; echo "diagE build ec=$?" >> version.txt
+          tail -20 /tmp/diagE.log >> version.txt 2>/dev/null
+          timeout 15 env GOTRACEBACK=all /tmp/sing-box-diagE version >> version.txt 2>&1
+          echo "diagE run ec=$?" >> version.txt
       - name: Verify markers and hash
         id: verify
         working-directory: third_party/sing-box-extended
