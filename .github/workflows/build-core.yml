@@ -88,16 +88,23 @@ jobs:
       - name: Verify markers and hash
         working-directory: third_party/sing-box-extended
         run: |
-          set -eu
-          ./sing-box-amd64 version | tee version.txt
-          grep -q -- '-localstats-' version.txt
-          grep -q 'SBX-TUN-START-DOWN-EXCL-V1' version.txt
-          grep -q '1.14.12-extended-2.8.0' version.txt
+          set +e
+          ./sing-box-amd64 version > version.txt 2>&1; vec=$?
+          sed 's/^/::error::version-out: /' version.txt
+          echo "::error::version exit code: $vec"
+          fail=0
+          grep -q -- '-localstats-' version.txt || { echo "::error::missing -localstats- marker"; fail=1; }
+          grep -q 'SBX-TUN-START-DOWN-EXCL-V1' version.txt || { echo "::error::missing SBX-TUN-START-DOWN-EXCL-V1 marker"; fail=1; }
+          grep -q '1.14.12-extended-2.8.0' version.txt || { echo "::error::missing 1.14.12-extended-2.8.0 version"; fail=1; }
+          [ $vec -eq 0 ] || fail=1
           sha256sum sing-box-amd64 | tee sing-box-amd64.sha256
           file sing-box-amd64
+          exit $fail
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: sing-box-amd64-2.8.0
+          if-no-files-found: warn
           path: |
             third_party/sing-box-extended/sing-box-amd64
             third_party/sing-box-extended/sing-box-amd64.sha256
@@ -115,12 +122,20 @@ jobs:
           go-version: "1.26"
       - name: Install musl aarch64 cross toolchain and lld
         run: |
-          set -eu
+          set +e
           sudo apt-get update
           sudo apt-get install -y lld
-          curl -sL -o /tmp/musl-cross.tgz https://musl.cc/aarch64-linux-musl-cross.tgz
-          sudo tar -xzf /tmp/musl-cross.tgz -C /opt
-          /opt/musl-gcc/bin/aarch64-linux-musl-gcc --version
+          curl -fSL -o /tmp/musl-cross.tgz https://musl.cc/aarch64-linux-musl-cross.tgz; cec=$?
+          if [ $cec -ne 0 ]; then echo "::error::musl.cc download failed ec=$cec"; exit $cec; fi
+          ls -la /tmp/musl-cross.tgz
+          sudo tar -xzf /tmp/musl-cross.tgz -C /opt; tec=$?
+          if [ $tec -ne 0 ]; then echo "::error::musl tar failed ec=$tec"; exit $tec; fi
+          GCC=$(find /opt -name 'aarch64-linux-musl-gcc' -type f | head -1)
+          echo "::error::musl gcc found: $GCC"
+          [ -n "$GCC" ] || { ls /opt; exit 1; }
+          echo "MUSL_CC=$GCC" >> "$GITHUB_ENV"
+          echo "MUSL_CXX=$(echo "$GCC" | sed 's/-gcc$/-g++/')" >> "$GITHUB_ENV"
+          "$GCC" --version
       - uses: actions/download-artifact@v4
         with:
           name: core-sources-2.8.0
@@ -136,8 +151,8 @@ jobs:
         run: |
           set +e
           export GOOS=linux GOARCH=arm64 CGO_ENABLED=1 GOTOOLCHAIN=local
-          export CC=/opt/musl-gcc/bin/aarch64-linux-musl-gcc
-          export CXX=/opt/musl-gcc/bin/aarch64-linux-musl-g++
+          export CC=$MUSL_CC
+          export CXX=$MUSL_CXX
           export CGO_LDFLAGS='-fuse-ld=lld -static -Wl,-z,notext -Wl,-z,execstack -Wl,--threads=1 -Wl,--lto-O1'
           go build -p 2 -tags "$CORE_TAGS,with_musl" \
             -ldflags "-s -w -checklinkname=0 -X github.com/sagernet/sing-box/constant.Version=$CORE_VERSION" \
