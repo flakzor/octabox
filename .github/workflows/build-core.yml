@@ -96,17 +96,17 @@ jobs:
           timeout 20 strace -f -o /tmp/st.txt ./sing-box-amd64 version >> version.txt 2>&1
           echo "strace-run done" >> version.txt
           tail -40 /tmp/st.txt >> version.txt 2>/dev/null
-          echo "=== diagnostic build B: gcc + GNU ld, full tags ===" >> version.txt
-          export GOOS=linux GOARCH=amd64 CGO_ENABLED=1 GOTOOLCHAIN=local CC=gcc CXX=g++
+          echo "=== diagnostic build B: gcc -m64 + GNU ld, full tags ===" >> version.txt
+          export GOOS=linux GOARCH=amd64 CGO_ENABLED=1 GOTOOLCHAIN=local CC='gcc -m64' CXX='g++ -m64'
           export CGO_LDFLAGS=''
-          go build -p 2 -tags "$CORE_TAGS" -ldflags "-s -w -checklinkname=0 -X github.com/sagernet/sing-box/constant.Version=$CORE_VERSION" -o /tmp/sing-box-diagB ./cmd/sing-box >> version.txt 2>&1
-          echo "diagB build ec=$?" >> version.txt
+          go build -p 2 -tags "$CORE_TAGS" -ldflags "-s -w -checklinkname=0 -X github.com/sagernet/sing-box/constant.Version=$CORE_VERSION" -o /tmp/sing-box-diagB ./cmd/sing-box > /tmp/diagB.log 2>&1; echo "diagB build ec=$?" >> version.txt
+          grep -m 15 -E 'error|undefined|cannot|incompatible' /tmp/diagB.log >> version.txt 2>/dev/null
           timeout 15 env GOTRACEBACK=all /tmp/sing-box-diagB version >> version.txt 2>&1
           echo "diagB run ec=$?" >> version.txt
           echo "=== diagnostic build C: pure Go CGO_ENABLED=0 ===" >> version.txt
           export CGO_ENABLED=0 CC= CXX=
-          go build -p 2 -tags "$CORE_TAGS" -ldflags "-s -w -checklinkname=0 -X github.com/sagernet/sing-box/constant.Version=$CORE_VERSION" -o /tmp/sing-box-diagC ./cmd/sing-box >> version.txt 2>&1
-          echo "diagC build ec=$?" >> version.txt
+          go build -p 2 -tags "$CORE_TAGS" -ldflags "-s -w -checklinkname=0 -X github.com/sagernet/sing-box/constant.Version=$CORE_VERSION" -o /tmp/sing-box-diagC ./cmd/sing-box > /tmp/diagC.log 2>&1; echo "diagC build ec=$?" >> version.txt
+          grep -m 15 -E 'error|undefined|cannot|incompatible' /tmp/diagC.log >> version.txt 2>/dev/null
           timeout 15 env GOTRACEBACK=all /tmp/sing-box-diagC version >> version.txt 2>&1
           echo "diagC run ec=$?" >> version.txt
       - name: Verify markers and hash
@@ -141,7 +141,7 @@ jobs:
             echo "# build-core diagnostics run $GITHUB_RUN_ID"
             echo "date: $(date -u +%FT%TZ)"
             echo "## version output (amd64)"
-            head -400 third_party/sing-box-extended/version.txt 2>/dev/null
+            head -600 third_party/sing-box-extended/version.txt 2>/dev/null
             echo "## buildinfo"
             go version -m third_party/sing-box-extended/sing-box-amd64 2>/dev/null | head -5
           } > build-core-diagnostics.md
