@@ -96,14 +96,19 @@ jobs:
           timeout 20 strace -f -o /tmp/st.txt ./sing-box-amd64 version >> version.txt 2>&1
           echo "strace-run done" >> version.txt
           tail -40 /tmp/st.txt >> version.txt 2>/dev/null
-          echo "=== diagnostic build without badlinkname/tfogo tags ===" >> version.txt
-          export GOOS=linux GOARCH=amd64 CGO_ENABLED=1 GOTOOLCHAIN=local CC=clang CXX=clang++
-          export CGO_LDFLAGS='-fuse-ld=lld -Wl,--threads=1'
-          TAGS2=$(echo "$CORE_TAGS" | sed 's/badlinkname,//; s/,tfogo_checklinkname0//')
-          go build -p 2 -tags "$TAGS2" -ldflags "-s -w -checklinkname=0 -X github.com/sagernet/sing-box/constant.Version=$CORE_VERSION" -o /tmp/sing-box-diag ./cmd/sing-box >> version.txt 2>&1
-          echo "diag build ec=$?" >> version.txt
-          timeout 15 env GOTRACEBACK=all /tmp/sing-box-diag version >> version.txt 2>&1
-          echo "diag run ec=$?" >> version.txt
+          echo "=== diagnostic build B: gcc + GNU ld, full tags ===" >> version.txt
+          export GOOS=linux GOARCH=amd64 CGO_ENABLED=1 GOTOOLCHAIN=local CC=gcc CXX=g++
+          export CGO_LDFLAGS=''
+          go build -p 2 -tags "$CORE_TAGS" -ldflags "-s -w -checklinkname=0 -X github.com/sagernet/sing-box/constant.Version=$CORE_VERSION" -o /tmp/sing-box-diagB ./cmd/sing-box >> version.txt 2>&1
+          echo "diagB build ec=$?" >> version.txt
+          timeout 15 env GOTRACEBACK=all /tmp/sing-box-diagB version >> version.txt 2>&1
+          echo "diagB run ec=$?" >> version.txt
+          echo "=== diagnostic build C: pure Go CGO_ENABLED=0 ===" >> version.txt
+          export CGO_ENABLED=0 CC= CXX=
+          go build -p 2 -tags "$CORE_TAGS" -ldflags "-s -w -checklinkname=0 -X github.com/sagernet/sing-box/constant.Version=$CORE_VERSION" -o /tmp/sing-box-diagC ./cmd/sing-box >> version.txt 2>&1
+          echo "diagC build ec=$?" >> version.txt
+          timeout 15 env GOTRACEBACK=all /tmp/sing-box-diagC version >> version.txt 2>&1
+          echo "diagC run ec=$?" >> version.txt
       - name: Verify markers and hash
         id: verify
         working-directory: third_party/sing-box-extended
