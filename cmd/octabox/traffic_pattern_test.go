@@ -62,7 +62,7 @@ func TestTrafficPatternRoundtrip(t *testing.T) {
 	}
 }
 func TestTrafficPatternInvalidAndUnknown(t *testing.T) {
-	for _, input := range []string{`{"action":"encode","pattern":{"tcpFragment":{"maxSleepMs":101}}}, `{"action":"encode","pattern":{"tcpFragment":{"maxFragments":1}}}`, `{"action":"encode","pattern":{"tcpFragment":{"minLen":512,"maxLen":256}}}`, `{"action":"encode","pattern":{"tcpFragment":{"maxLen":1025}}}`, `{"action":"encode","pattern":{"tcpFragment":{"target":"TCP_FRAGMENT_TARGET_UNKNOWN"}}}``, `{"action":"encode","pattern":{"nonce":{"minLen":10,"maxLen":2}}}`, `{"action":"encode","pattern":{"padding":{"maxEndPaddingLen":256}}}`, `{"action":"decode","encoded":"KAE="}`} {
+	for _, input := range []string{`{"action":"encode","pattern":{"tcpFragment":{"maxSleepMs":101}}}`, `{"action":"encode","pattern":{"tcpFragment":{"maxFragments":1}}}`, `{"action":"encode","pattern":{"tcpFragment":{"minLen":512,"maxLen":256}}}`, `{"action":"encode","pattern":{"tcpFragment":{"maxLen":1025}}}`, `{"action":"encode","pattern":{"tcpFragment":{"target":"TCP_FRAGMENT_TARGET_UNKNOWN"}}}`, `{"action":"encode","pattern":{"nonce":{"minLen":10,"maxLen":2}}}`, `{"action":"encode","pattern":{"padding":{"maxEndPaddingLen":256}}}`, `{"action":"decode","encoded":"KAE="}`} {
 		w := httptest.NewRecorder()
 		(&App{}).trafficPattern(w, httptest.NewRequest("POST", "/", bytes.NewBufferString(input)))
 		if w.Code == 200 {
