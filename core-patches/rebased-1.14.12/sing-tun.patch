@@ -1,0 +1,590 @@
+diff --git a/flow_dispatch.go b/flow_dispatch.go
+index d0cc1e7..2e03de4 100644
+--- a/flow_dispatch.go
++++ b/flow_dispatch.go
+@@ -28,6 +28,9 @@ const (
+ 
+ 	flowSweepInterval = 30 * time.Second
+ 	flowSweepLimit    = flowTableCapacity / int(flowTombstoneTimeout/flowSweepInterval)
++
++	mapShrinkThreshold = 256
++	mapShrinkRatio     = 4
+ )
+ 
+ type ForwardWriteback interface {
+@@ -119,6 +122,7 @@ type ForwardDispatcher struct {
+ 	access      sync.RWMutex
+ 
+ 	table        map[flowKey]*flowEntry
++	tablePeak    int
+ 	lastSweep    int64
+ 	resetPending atomic.Bool
+ 	ports        map[Port]*portNAT
+@@ -306,7 +310,6 @@ func (d *ForwardDispatcher) judgeAndInstall(key flowKey, packet *forwardPacket,
+ 					d.exhaustedLogAt = now
+ 					d.logger.Warn("port selector range exhausted, rejecting flow to ", packet.destination)
+ 				}
+-				d.installSimple(key, ActionReject, packet.protocol, now)
+ 				d.stageReject(packet)
+ 				return true
+ 			}
+@@ -657,6 +660,9 @@ func (d *ForwardDispatcher) insertEntry(key flowKey, entry *flowEntry, now int64
+ 		d.evictEntries(now)
+ 	}
+ 	d.table[key] = entry
++	if len(d.table) > d.tablePeak {
++		d.tablePeak = len(d.table)
++	}
+ }
+ 
+ func (d *ForwardDispatcher) evictEntries(now int64) {
+@@ -701,6 +707,12 @@ func (d *ForwardDispatcher) maybeSweep(now int64) {
+ 			break
+ 		}
+ 	}
++	if d.tablePeak > mapShrinkThreshold && len(d.table) <= d.tablePeak/mapShrinkRatio {
++		table := make(map[flowKey]*flowEntry, len(d.table))
++		maps.Copy(table, d.table)
++		d.table = table
++		d.tablePeak = len(table)
++	}
+ }
+ 
+ func isICMPProtocol(protocol uint8) bool {
+diff --git a/flow_nat.go b/flow_nat.go
+index 4d2bca3..b6de336 100644
+--- a/flow_nat.go
++++ b/flow_nat.go
+@@ -1,6 +1,7 @@
+ package tun
+ 
+ import (
++	"maps"
+ 	"net/netip"
+ 	"runtime"
+ 	"sync"
+@@ -29,6 +30,7 @@ type portNAT struct {
+ type natShard struct {
+ 	access sync.RWMutex
+ 	flows  map[flowKey]*forwardFlow
++	peak   int
+ }
+ 
+ func newPortNAT(port Port) *portNAT {
+@@ -67,6 +69,9 @@ func (n *portNAT) insert(key flowKey, flow *forwardFlow) {
+ 	shard := n.shard(key)
+ 	shard.access.Lock()
+ 	shard.flows[key] = flow
++	if len(shard.flows) > shard.peak {
++		shard.peak = len(shard.flows)
++	}
+ 	shard.access.Unlock()
+ }
+ 
+@@ -74,6 +79,12 @@ func (n *portNAT) delete(key flowKey) {
+ 	shard := n.shard(key)
+ 	shard.access.Lock()
+ 	delete(shard.flows, key)
++	if shard.peak > mapShrinkThreshold && len(shard.flows) <= shard.peak/mapShrinkRatio {
++		flows := make(map[flowKey]*forwardFlow, len(shard.flows))
++		maps.Copy(flows, shard.flows)
++		shard.flows = flows
++		shard.peak = len(flows)
++	}
+ 	shard.access.Unlock()
+ }
+ 
+diff --git a/internal/wintun/dll_windows_arm.go b/internal/wintun/dll_windows_arm.go
+deleted file mode 100644
+index 95ee623..0000000
+--- a/internal/wintun/dll_windows_arm.go
++++ /dev/null
+@@ -1,13 +0,0 @@
+-/* SPDX-License-Identifier: MIT
+- *
+- * Copyright (C) 2017-2021 WireGuard LLC. All Rights Reserved.
+- */
+-
+-package wintun
+-
+-import (
+-	_ "embed"
+-)
+-
+-//go:embed arm/wintun.dll
+-var dllContent []byte
+diff --git a/internal/wintun/memmod/hook_windows_386.s b/internal/wintun/memmod/hook_windows_386.s
+new file mode 100644
+index 0000000..3bab15c
+--- /dev/null
++++ b/internal/wintun/memmod/hook_windows_386.s
+@@ -0,0 +1,27 @@
++#include "go_asm.h"
++#include "textflag.h"
++
++GLOBL	·rtlPcToFileHeaderHook(SB), RODATA, $4
++DATA	·rtlPcToFileHeaderHook(SB)/4, $rtlPcToFileHeader<>(SB)
++
++TEXT rtlPcToFileHeader<>(SB), NOSPLIT|NOFRAME, $0-0
++	MOVL	4(SP), CX
++	MOVL	·loadedAddressRanges(SB), AX
++	JMP	check
++
++next:
++	MOVL	addressRange_next(AX), AX
++
++check:
++	TESTL	AX, AX
++	JZ	forward
++	CMPL	CX, addressRange_start(AX)
++	JCS	next
++	CMPL	CX, addressRange_end(AX)
++	JCC	next
++	MOVL	$rtlPcToFileHeader<>(SB), AX
++	MOVL	AX, 4(SP)
++
++forward:
++	MOVL	·originalRtlPcToFileHeader(SB), AX
++	JMP	AX
+diff --git a/internal/wintun/memmod/hook_windows_amd64.s b/internal/wintun/memmod/hook_windows_amd64.s
+new file mode 100644
+index 0000000..d019207
+--- /dev/null
++++ b/internal/wintun/memmod/hook_windows_amd64.s
+@@ -0,0 +1,25 @@
++#include "go_asm.h"
++#include "textflag.h"
++
++GLOBL	·rtlPcToFileHeaderHook(SB), RODATA, $8
++DATA	·rtlPcToFileHeaderHook(SB)/8, $rtlPcToFileHeader<>(SB)
++
++TEXT rtlPcToFileHeader<>(SB), NOSPLIT|NOFRAME, $0-0
++	MOVQ	·loadedAddressRanges(SB), AX
++	JMP	check
++
++next:
++	MOVQ	addressRange_next(AX), AX
++
++check:
++	TESTQ	AX, AX
++	JZ	forward
++	CMPQ	CX, addressRange_start(AX)
++	JCS	next
++	CMPQ	CX, addressRange_end(AX)
++	JCC	next
++	LEAQ	rtlPcToFileHeader<>(SB), CX
++
++forward:
++	MOVQ	·originalRtlPcToFileHeader(SB), AX
++	JMP	AX
+diff --git a/internal/wintun/memmod/hook_windows_arm64.s b/internal/wintun/memmod/hook_windows_arm64.s
+new file mode 100644
+index 0000000..832fa68
+--- /dev/null
++++ b/internal/wintun/memmod/hook_windows_arm64.s
+@@ -0,0 +1,28 @@
++#include "go_asm.h"
++#include "textflag.h"
++
++GLOBL	·rtlPcToFileHeaderHook(SB), RODATA, $8
++DATA	·rtlPcToFileHeaderHook(SB)/8, $rtlPcToFileHeader<>(SB)
++
++TEXT rtlPcToFileHeader<>(SB), NOSPLIT|NOFRAME, $0-0
++	MOVD	$·loadedAddressRanges(SB), R2
++	MOVD	(R2), R2
++	JMP	check
++
++next:
++	MOVD	addressRange_next(R2), R2
++
++check:
++	CBZ	R2, forward
++	MOVD	addressRange_start(R2), R3
++	CMP	R3, R0
++	BLO	next
++	MOVD	addressRange_end(R2), R3
++	CMP	R3, R0
++	BHS	next
++	MOVD	$rtlPcToFileHeader<>(SB), R0
++
++forward:
++	MOVD	$·originalRtlPcToFileHeader(SB), R2
++	MOVD	(R2), R2
++	JMP	(R2)
+diff --git a/internal/wintun/memmod/memmod_windows.go b/internal/wintun/memmod/memmod_windows.go
+index 37e2556..9a5eb4b 100644
+--- a/internal/wintun/memmod/memmod_windows.go
++++ b/internal/wintun/memmod/memmod_windows.go
+@@ -10,6 +10,7 @@ import (
+ 	"fmt"
+ 	"strings"
+ 	"sync"
++	"sync/atomic"
+ 	"syscall"
+ 	"unsafe"
+ 
+@@ -37,6 +38,8 @@ type Module struct {
+ 	nameExports   map[string]uint16
+ 	entry         uintptr
+ 	blockedMemory *addressList
++	addressRange  *addressRange
++	runtimeFuncs  *windows.RUNTIME_FUNCTION
+ }
+ 
+ func (module *Module) BaseAddr() uintptr {
+@@ -170,7 +173,10 @@ func (module *Module) registerExceptionHandlers() {
+ 		return
+ 	}
+ 	runtimeFuncs := (*windows.RUNTIME_FUNCTION)(unsafe.Pointer(module.codeBase + uintptr(directory.VirtualAddress)))
+-	windows.RtlAddFunctionTable(runtimeFuncs, uint32(uintptr(directory.Size)/unsafe.Sizeof(*runtimeFuncs)), module.codeBase)
++	if !windows.RtlAddFunctionTable(runtimeFuncs, uint32(uintptr(directory.Size)/unsafe.Sizeof(*runtimeFuncs)), module.codeBase) {
++		return
++	}
++	module.runtimeFuncs = runtimeFuncs
+ }
+ 
+ func (module *Module) finalizeSections() error {
+@@ -389,13 +395,16 @@ func (module *Module) buildNameExports() error {
+ }
+ 
+ type addressRange struct {
++	next  *addressRange
+ 	start uintptr
+ 	end   uintptr
+ }
+ 
+ var (
+-	loadedAddressRanges         []addressRange
+-	loadedAddressRangesMu       sync.RWMutex
++	loadedAddressRanges         atomic.Pointer[addressRange]
++	loadedAddressRangesMu       sync.Mutex
++	originalRtlPcToFileHeader   uintptr
++	rtlPcToFileHeaderHook       uintptr
+ 	haveHookedRtlPcToFileHeader sync.Once
+ 	hookRtlPcToFileHeaderResult error
+ )
+@@ -435,24 +444,13 @@ func hookRtlPcToFileHeader() error {
+ 	if *originalThunk == 0 {
+ 		return errors.New("RtlPcToFileHeader not found")
+ 	}
++	originalRtlPcToFileHeader = *thunk
+ 	var oldProtect uint32
+ 	err = windows.VirtualProtect(uintptr(unsafe.Pointer(thunk)), unsafe.Sizeof(*thunk), windows.PAGE_READWRITE, &oldProtect)
+ 	if err != nil {
+ 		return err
+ 	}
+-	originalRtlPcToFileHeader := *thunk
+-	*thunk = windows.NewCallback(func(pcValue uintptr, baseOfImage *uintptr) uintptr {
+-		loadedAddressRangesMu.RLock()
+-		for i := range loadedAddressRanges {
+-			if pcValue >= loadedAddressRanges[i].start && pcValue < loadedAddressRanges[i].end {
+-				pcValue = *thunk
+-				break
+-			}
+-		}
+-		loadedAddressRangesMu.RUnlock()
+-		ret, _, _ := syscall.SyscallN(originalRtlPcToFileHeader, pcValue, uintptr(unsafe.Pointer(baseOfImage)))
+-		return ret
+-	})
++	atomic.StoreUintptr(thunk, rtlPcToFileHeaderHook)
+ 	err = windows.VirtualProtect(uintptr(unsafe.Pointer(thunk)), unsafe.Sizeof(*thunk), oldProtect, &oldProtect)
+ 	if err != nil {
+ 		return err
+@@ -611,7 +609,8 @@ func LoadLibrary(data []byte) (module *Module, err error) {
+ 
+ 	// Register function PCs.
+ 	loadedAddressRangesMu.Lock()
+-	loadedAddressRanges = append(loadedAddressRanges, addressRange{module.codeBase, module.codeBase + alignedImageSize})
++	module.addressRange = &addressRange{loadedAddressRanges.Load(), module.codeBase, module.codeBase + alignedImageSize}
++	loadedAddressRanges.Store(module.addressRange)
+ 	loadedAddressRangesMu.Unlock()
+ 	haveHookedRtlPcToFileHeader.Do(func() {
+ 		hookRtlPcToFileHeaderResult = hookRtlPcToFileHeader()
+@@ -657,6 +656,14 @@ func (module *Module) Free() {
+ 		}
+ 		module.modules = nil
+ 	}
++	if module.runtimeFuncs != nil {
++		windows.RtlDeleteFunctionTable(module.runtimeFuncs)
++		module.runtimeFuncs = nil
++	}
++	if module.addressRange != nil {
++		atomic.StoreUintptr(&module.addressRange.end, 0)
++		module.addressRange = nil
++	}
+ 	if module.codeBase != 0 {
+ 		windows.VirtualFree(module.codeBase, 0, windows.MEM_RELEASE)
+ 		module.codeBase = 0
+diff --git a/internal/wintun/memmod/memmod_windows_32.go b/internal/wintun/memmod/memmod_windows_32.go
+index 50e6feb..0139539 100644
+--- a/internal/wintun/memmod/memmod_windows_32.go
++++ b/internal/wintun/memmod/memmod_windows_32.go
+@@ -1,4 +1,4 @@
+-//go:build (windows && 386) || (windows && arm)
++//go:build windows && 386
+ 
+ /* SPDX-License-Identifier: MIT
+  *
+diff --git a/internal/wintun/memmod/memmod_windows_arm.go b/internal/wintun/memmod/memmod_windows_arm.go
+deleted file mode 100644
+index 4637a01..0000000
+--- a/internal/wintun/memmod/memmod_windows_arm.go
++++ /dev/null
+@@ -1,8 +0,0 @@
+-/* SPDX-License-Identifier: MIT
+- *
+- * Copyright (C) 2017-2021 WireGuard LLC. All Rights Reserved.
+- */
+-
+-package memmod
+-
+-const imageFileProcess = IMAGE_FILE_MACHINE_ARMNT
+diff --git a/internal/wintun/memmod/syscall_windows_32.go b/internal/wintun/memmod/syscall_windows_32.go
+index f036ecb..9ccac8a 100644
+--- a/internal/wintun/memmod/syscall_windows_32.go
++++ b/internal/wintun/memmod/syscall_windows_32.go
+@@ -1,4 +1,4 @@
+-//go:build (windows && 386) || (windows && arm)
++//go:build windows && 386
+ 
+ /* SPDX-License-Identifier: MIT
+  *
+diff --git a/internal/wintun/session_windows.go b/internal/wintun/session_windows.go
+index 306f3b1..648b3cc 100644
+--- a/internal/wintun/session_windows.go
++++ b/internal/wintun/session_windows.go
+@@ -6,6 +6,8 @@
+ package wintun
+ 
+ import (
++	"sync"
++	"sync/atomic"
+ 	"syscall"
+ 	"unsafe"
+ 
+@@ -13,15 +15,55 @@ import (
+ )
+ 
+ type Session struct {
+-	handle uintptr
++	handle   uintptr
++	sendRing *sendRing
+ }
+ 
+ const (
+ 	PacketSizeMax   = 0xffff    // Maximum packet size
+ 	RingCapacityMin = 0x20000   // Minimum ring capacity (128 kiB)
+ 	RingCapacityMax = 0x4000000 // Maximum ring capacity (64 MiB)
++
++	ringAlignment    = 4 // TUN_ALIGNMENT
++	packetHeaderSize = 4 // sizeof(TUN_PACKET)
+ )
+ 
++// ringHeader is TUN_RING.
++type ringHeader struct {
++	head      atomic.Uint32
++	tail      uint32
++	alertable int32
++}
++
++// sendRing tracks the ring WintunAllocateSendPacket allocates from. The driver of Wintun 0.14.1 stores
++// TUN_RING.Head after releasing its lock (TunReturnNetBufferLists), so the head can move backwards, and
++// WintunAllocateSendPacket then takes a full ring for an empty one and overwrites packets still in use.
++// Fixed by https://github.com/WireGuard/wintun/commit/dd050927f42081dce7c2ae262be55ffd8210c11a, which no
++// signed release contains. While at most half of the ring is in use, such a head falls outside the used part.
++type sendRing struct {
++	access   sync.Mutex
++	header   *ringHeader
++	capacity uint32
++	head     uint32
++	tail     uint32
++}
++
++func (r *sendRing) hasSpace(size uint32) bool {
++	limit := r.capacity / 2
++	if r.tail-r.head+size <= limit {
++		return true
++	}
++	head := r.header.head.Load()
++	if head >= r.capacity {
++		return true
++	}
++	released := (head - r.head) & (r.capacity - 1)
++	if released <= r.tail-r.head {
++		r.head += released
++	}
++	return r.tail-r.head+size <= limit
++}
++
+ // Packet with data
+ type Packet struct {
+ 	Next *Packet              // Pointer to next packet in queue
+@@ -44,7 +86,7 @@ func (wintun *Adapter) StartSession(capacity uint32) (session Session, err error
+ 	if r0 == 0 {
+ 		err = e1
+ 	} else {
+-		session = Session{r0}
++		session = Session{handle: r0, sendRing: &sendRing{capacity: capacity}}
+ 	}
+ 	return
+ }
+@@ -75,11 +117,23 @@ func (session Session) ReleaseReceivePacket(packet []byte) {
+ }
+ 
+ func (session Session) AllocateSendPacket(packetSize int) (packet []byte, err error) {
++	ring := session.sendRing
++	ring.access.Lock()
++	defer ring.access.Unlock()
++	size := uint32(packetHeaderSize+packetSize+ringAlignment-1) &^ (ringAlignment - 1)
++	if !ring.hasSpace(size) {
++		err = windows.ERROR_BUFFER_OVERFLOW
++		return
++	}
+ 	r0, _, e1 := syscall.SyscallN(procWintunAllocateSendPacket.Addr(), session.handle, uintptr(packetSize))
+ 	if r0 == 0 {
+ 		err = e1
+ 		return
+ 	}
++	if ring.header == nil {
++		ring.header = (*ringHeader)(unsafe.Pointer(r0 - packetHeaderSize - unsafe.Sizeof(ringHeader{})))
++	}
++	ring.tail += size
+ 	packet = unsafe.Slice((*byte)(unsafe.Pointer(r0)), packetSize)
+ 	return
+ }
+diff --git a/ping/ping.go b/ping/ping.go
+index b32e5f8..e7b22fa 100644
+--- a/ping/ping.go
++++ b/ping/ping.go
+@@ -239,7 +239,15 @@ func (c *Conn) ReadIP(buffer *buf.Buffer) error {
+ }
+ 
+ func (c *Conn) ReadICMP(buffer *buf.Buffer) error {
+-	n, _, _, err := c.readMsg(buffer.FreeBytes(), nil)
++	var (
++		n   int
++		err error
++	)
++	if c.destination.Is6() && c.ipConn != nil {
++		n, _, err = c.ipConn.ReadFromIP(buffer.FreeBytes())
++	} else {
++		n, _, _, err = c.readMsg(buffer.FreeBytes(), nil)
++	}
+ 	if err != nil {
+ 		return err
+ 	}
+diff --git a/redirect_linux.go b/redirect_linux.go
+index bbe1513..3aada0e 100644
+--- a/redirect_linux.go
++++ b/redirect_linux.go
+@@ -79,9 +79,10 @@ func NewAutoRedirect(options AutoRedirectOptions) (AutoRedirect, error) {
+ 	}
+ 	ctMarkMask := inputMark | outputMark
+ 	tunFlowMark := ctMarkMask
+-	if tunFlowMark == inputMark {
++	switch tunFlowMark {
++	case inputMark:
+ 		tunFlowMark = ctMarkMask &^ outputMark
+-	} else if tunFlowMark == outputMark {
++	case outputMark:
+ 		tunFlowMark = ctMarkMask &^ inputMark
+ 	}
+ 	r := &autoRedirect{
+diff --git a/stack_system.go b/stack_system.go
+index c40a865..1b1b8fa 100644
+--- a/stack_system.go
++++ b/stack_system.go
+@@ -417,6 +417,7 @@ func (s *System) acceptLoop(listener net.Listener, tcpNat *TCPNat) {
+ 		session := tcpNat.LookupBack(connPort, 0)
+ 		if session == nil {
+ 			s.logger.Trace(E.New("unknown session with port ", connPort))
++			_ = conn.Close()
+ 			continue
+ 		}
+ 		session.Lock()
+diff --git a/stack_system_nat.go b/stack_system_nat.go
+index 0e20e35..ec04542 100644
+--- a/stack_system_nat.go
++++ b/stack_system_nat.go
+@@ -2,6 +2,7 @@ package tun
+ 
+ import (
+ 	"context"
++	"maps"
+ 	"net/netip"
+ 	"sync"
+ 	"time"
+@@ -15,6 +16,7 @@ type TCPNat struct {
+ 	addrAccess sync.RWMutex
+ 	addrMap    map[tcpNatKey]uint16
+ 	portMap    map[uint16]*TCPSession
++	peakSize   int
+ }
+ 
+ type tcpNatKey struct {
+@@ -86,6 +88,15 @@ func (n *TCPNat) checkTimeout() {
+ 		}
+ 		e.session.Unlock()
+ 	}
++	if n.peakSize > mapShrinkThreshold && len(n.portMap) <= n.peakSize/mapShrinkRatio {
++		addrMap := make(map[tcpNatKey]uint16, len(n.addrMap))
++		maps.Copy(addrMap, n.addrMap)
++		portMap := make(map[uint16]*TCPSession, len(n.portMap))
++		maps.Copy(portMap, n.portMap)
++		n.addrMap = addrMap
++		n.portMap = portMap
++		n.peakSize = len(portMap)
++	}
+ 	n.portAccess.Unlock()
+ 	n.addrAccess.Unlock()
+ }
+@@ -169,6 +180,9 @@ func (n *TCPNat) Lookup(source netip.AddrPort, destination netip.AddrPort, flags
+ 		LastActive:  time.Now(),
+ 	}
+ 	n.addrMap[key] = nextPort
++	if len(n.portMap) > n.peakSize {
++		n.peakSize = len(n.portMap)
++	}
+ 	return nextPort
+ }
+ 
+diff --git a/tun_rules.go b/tun_rules.go
+index 984622c..0dbaf61 100644
+--- a/tun_rules.go
++++ b/tun_rules.go
+@@ -109,6 +109,9 @@ const autoRouteUseSubRanges = runtime.GOOS == "darwin"
+ 
+ func (o *Options) BuildAutoRouteRanges(underNetworkExtension bool) ([]netip.Prefix, error) {
+ 	var routeRanges []netip.Prefix
++	// With forwarding enabled, Windows can send the last SYN retransmission
++	// through another interface with the same route prefix.
++	addSplitRoutes := runtime.GOOS == "windows" && o.AutoRoute && len(o.Inet4RouteAddress) == 0 && len(o.Inet6RouteAddress) == 0
+ 	if len(o.Inet4Address) > 0 {
+ 		var inet4Ranges []netip.Prefix
+ 		if len(o.Inet4RouteAddress) > 0 {
+@@ -144,6 +147,12 @@ func (o *Options) BuildAutoRouteRanges(underNetworkExtension bool) ([]netip.Pref
+ 		}
+ 		if len(o.Inet4RouteExcludeAddress) == 0 {
+ 			routeRanges = append(routeRanges, inet4Ranges...)
++			if addSplitRoutes {
++				routeRanges = append(routeRanges,
++					netip.PrefixFrom(netip.IPv4Unspecified(), 1),
++					netip.PrefixFrom(netip.AddrFrom4([4]byte{0: 128}), 1),
++				)
++			}
+ 		} else {
+ 			var builder netipx.IPSetBuilder
+ 			for _, inet4Range := range inet4Ranges {
+@@ -194,6 +203,12 @@ func (o *Options) BuildAutoRouteRanges(underNetworkExtension bool) ([]netip.Pref
+ 		}
+ 		if len(o.Inet6RouteExcludeAddress) == 0 {
+ 			routeRanges = append(routeRanges, inet6Ranges...)
++			if addSplitRoutes {
++				routeRanges = append(routeRanges,
++					netip.PrefixFrom(netip.IPv6Unspecified(), 1),
++					netip.PrefixFrom(netip.AddrFrom16([16]byte{0: 128}), 1),
++				)
++			}
+ 		} else {
+ 			var builder netipx.IPSetBuilder
+ 			for _, inet6Range := range inet6Ranges {
