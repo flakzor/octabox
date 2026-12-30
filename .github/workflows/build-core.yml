@@ -79,7 +79,7 @@ jobs:
           set +e
           export GOOS=linux GOARCH=amd64 CGO_ENABLED=1 GOTOOLCHAIN=local
           export CC=clang CXX=clang++
-          export CGO_LDFLAGS='-fuse-ld=lld -Wl,--threads=1 -Wl,--lto-O1'
+          export CGO_LDFLAGS='-Wl,--threads=1'
           go build -p 2 -tags "$CORE_TAGS" \
             -ldflags "-s -w -checklinkname=0 -X github.com/sagernet/sing-box/constant.Version=$CORE_VERSION" \
             -o sing-box-amd64 ./cmd/sing-box > /tmp/build.log 2>&1; ec=$?
@@ -89,7 +89,9 @@ jobs:
         working-directory: third_party/sing-box-extended
         run: |
           set +e
-          ./sing-box-amd64 version > version.txt 2>&1; vec=$?
+          go version -m sing-box-amd64 | head -8 | sed 's/^/::error::buildinfo: /'
+          ldd sing-box-amd64 2>&1 | sed 's/^/::error::ldd: /'
+          timeout 10 ./sing-box-amd64 version > version.txt 2>&1; vec=$?
           sed 's/^/::error::version-out: /' version.txt
           echo "::error::version exit code: $vec"
           fail=0
@@ -120,22 +122,18 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version: "1.26"
-      - name: Install musl aarch64 cross toolchain and lld
+      - name: Install zig (musl cross toolchain)
         run: |
           set +e
-          sudo apt-get update
-          sudo apt-get install -y lld
-          curl -fSL -o /tmp/musl-cross.tgz https://musl.cc/aarch64-linux-musl-cross.tgz; cec=$?
-          if [ $cec -ne 0 ]; then echo "::error::musl.cc download failed ec=$cec"; exit $cec; fi
-          ls -la /tmp/musl-cross.tgz
-          sudo tar -xzf /tmp/musl-cross.tgz -C /opt; tec=$?
-          if [ $tec -ne 0 ]; then echo "::error::musl tar failed ec=$tec"; exit $tec; fi
-          GCC=$(find /opt -name 'aarch64-linux-musl-gcc' -type f | head -1)
-          echo "::error::musl gcc found: $GCC"
-          [ -n "$GCC" ] || { ls /opt; exit 1; }
-          echo "MUSL_CC=$GCC" >> "$GITHUB_ENV"
-          echo "MUSL_CXX=$(echo "$GCC" | sed 's/-gcc$/-g++/')" >> "$GITHUB_ENV"
-          "$GCC" --version
+          curl -fSL -o /tmp/zig.tar.xz https://ziglang.org/download/0.15.1/zig-x86_64-linux-0.15.1.tar.xz; cec=$?
+          if [ $cec -ne 0 ]; then echo "::error::zig download failed ec=$cec"; exit $cec; fi
+          sudo tar -xJf /tmp/zig.tar.xz -C /opt; tec=$?
+          if [ $tec -ne 0 ]; then echo "::error::zig tar failed ec=$tec"; exit $tec; fi
+          ls /opt
+          export PATH="/opt/zig-x86_64-linux-0.15.1:$PATH"
+          zig version; vec=$?
+          echo "::error::zig version ec=$vec"
+          [ $vec -eq 0 ] || exit $vec
       - uses: actions/download-artifact@v4
         with:
           name: core-sources-2.8.0
@@ -151,9 +149,10 @@ jobs:
         run: |
           set +e
           export GOOS=linux GOARCH=arm64 CGO_ENABLED=1 GOTOOLCHAIN=local
-          export CC=$MUSL_CC
-          export CXX=$MUSL_CXX
-          export CGO_LDFLAGS='-fuse-ld=lld -static -Wl,-z,notext -Wl,-z,execstack -Wl,--threads=1 -Wl,--lto-O1'
+          export PATH="/opt/zig-x86_64-linux-0.15.1:$PATH"
+          export CC='zig cc -target aarch64-linux-musl'
+          export CXX='zig c++ -target aarch64-linux-musl'
+          export CGO_LDFLAGS='-static -Wl,-z,notext -Wl,-z,execstack'
           go build -p 2 -tags "$CORE_TAGS,with_musl" \
             -ldflags "-s -w -checklinkname=0 -X github.com/sagernet/sing-box/constant.Version=$CORE_VERSION" \
             -o sing-box-arm64 ./cmd/sing-box > /tmp/build.log 2>&1; ec=$?
