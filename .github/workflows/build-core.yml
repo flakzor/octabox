@@ -61,10 +61,14 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version: "1.26.4"
-      - name: Install clang and lld
+      - name: Install clang and lld 22
         run: |
+          set -eu
+          wget -qO- https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc >/dev/null
+          echo "deb http://apt.llvm.org/noble/ llvm-toolchain-noble-22 main" | sudo tee /etc/apt/sources.list.d/llvm22.list >/dev/null
           sudo apt-get update
-          sudo apt-get install -y clang lld
+          sudo apt-get install -y clang-22 lld-22
+          clang-22 --version | head -1
       - uses: actions/download-artifact@v4
         with:
           name: core-sources-2.8.0
@@ -80,32 +84,13 @@ jobs:
         run: |
           set +e
           export GOOS=linux GOARCH=amd64 CGO_ENABLED=1 GOTOOLCHAIN=local
-          export CC=clang CXX=clang++
-          export CGO_LDFLAGS='-fuse-ld=lld -Wl,--threads=1'
+          export CC=clang-22 CXX=clang++-22
+          export CGO_LDFLAGS='-fuse-ld=lld-22 -Wl,--threads=1'
           go build -p 2 -tags "$CORE_TAGS" \
             -ldflags "-s -w -checklinkname=0 -X github.com/sagernet/sing-box/constant.Version=$CORE_VERSION" \
             -o sing-box-amd64 ./cmd/sing-box > /tmp/build.log 2>&1; ec=$?
           if [ $ec -ne 0 ]; then grep -m 40 -E '^[#./]|error|undefined|declared|cannot|missing' /tmp/build.log | sed 's/^/::error::build: /'; exit $ec; fi
           echo "::notice::amd64 build OK"
-      - name: Diagnose startup crash
-        working-directory: third_party/sing-box-extended
-        run: |
-          set +e
-          sudo apt-get install -y strace >/dev/null 2>&1
-          echo "=== strace run ===" >> version.txt
-          timeout 20 strace -f -o /tmp/st.txt ./sing-box-amd64 version >> version.txt 2>&1
-          echo "strace-run done" >> version.txt
-          tail -40 /tmp/st.txt >> version.txt 2>/dev/null
-          export GOOS=linux GOARCH=amd64 CGO_ENABLED=1 GOTOOLCHAIN=local CC=clang CXX=clang++
-          export CGO_LDFLAGS='-fuse-ld=lld -Wl,--threads=1'
-          for spec in "naive:with_naive_outbound" "usbip:with_usbip" "openvpn:with_openvpn"; do
-            name="${spec%%:*}"; tag="${spec##*:}"
-            echo "=== diag single: $tag ===" >> version.txt
-            go build -p 2 -tags "badlinkname,tfogo_checklinkname0,$tag" -ldflags "-s -w -checklinkname=0 -X github.com/sagernet/sing-box/constant.Version=$CORE_VERSION" -o "/tmp/sing-box-diag-$name" ./cmd/sing-box > "/tmp/diag-$name.log" 2>&1; echo "diag-$name build ec=$?" >> version.txt
-            tail -6 "/tmp/diag-$name.log" >> version.txt 2>/dev/null
-            timeout 15 env GOTRACEBACK=all "/tmp/sing-box-diag-$name" version >> version.txt 2>&1
-            echo "diag-$name run ec=$?" >> version.txt
-          done
       - name: Verify markers and hash
         id: verify
         working-directory: third_party/sing-box-extended
