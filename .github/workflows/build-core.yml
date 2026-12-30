@@ -114,7 +114,12 @@ jobs:
         if: always()
         with:
           name: sing-box-amd64-2.8.0
+          path: |
+            third_party/sing-box-extended/sing-box-amd64
+            third_party/sing-box-extended/sing-box-amd64.sha256
+            third_party/sing-box-extended/version.txt
           if-no-files-found: warn
+          retention-days: 30
       - name: Commit build diagnostics
         if: always()
         run: |
@@ -132,11 +137,6 @@ jobs:
           git add build-core-diagnostics.md
           git commit -m "build-core diagnostics run $GITHUB_RUN_ID" || true
           git push origin "HEAD:$GITHUB_REF_NAME" || true
-          path: |
-            third_party/sing-box-extended/sing-box-amd64
-            third_party/sing-box-extended/sing-box-amd64.sha256
-            third_party/sing-box-extended/version.txt
-          retention-days: 30
 
   arm64:
     needs: fetch-and-patch
