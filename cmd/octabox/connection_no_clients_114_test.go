@@ -10,7 +10,7 @@ import (
 
 func TestConnectionSnapshotNoDerivedClientData(t *testing.T) {
 	var v coreConnection
-	if err := json.Unmarshal([]byte(`{"id":"x","clientIP":"192.168.1.2","metadata":{"sourceIP":"127.0.0.1","sourcePort":"1234","destinationIP":"1.1.1.1","destinationPort":"443"}}`), &v); err != nil {
+	if err := json.Unmarshal([]byte(`{"id":"x","clientIP":"192.168.1.2","metadata":{"sourceIP":"127.0.0.1","sourcePort":"1234","destinationIP":"1.1.2.1","destinationPort":"443"}}`), &v); err != nil {
 		t.Fatal(err)
 	}
 	b, err := json.Marshal(v)
