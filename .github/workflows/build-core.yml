@@ -67,17 +67,28 @@ jobs:
         with:
           name: core-sources-2.8.0
           path: third_party
-      - name: Build amd64 core
+      - name: go mod tidy
+        working-directory: third_party/sing-box-extended
         run: |
-          set -eu
-          cd third_party/sing-box-extended
-          go mod tidy
+          set +e
+          go mod tidy > /tmp/tidy.log 2>&1; ec=$?
+          if [ $ec -ne 0 ]; then grep -m 30 -v '^go: downloading' /tmp/tidy.log | sed 's/^/::error::/' ; exit $ec; fi
+      - name: Build amd64 core
+        working-directory: third_party/sing-box-extended
+        run: |
+          set +e
           export GOOS=linux GOARCH=amd64 CGO_ENABLED=1 GOTOOLCHAIN=local
           export CC=clang CXX=clang++
           export CGO_LDFLAGS='-fuse-ld=lld -Wl,--threads=1 -Wl,--lto-O1'
           go build -p 2 -tags "$CORE_TAGS" \
             -ldflags "-s -w -checklinkname=0 -X github.com/sagernet/sing-box/constant.Version=$CORE_VERSION" \
-            -o sing-box-amd64 ./cmd/sing-box
+            -o sing-box-amd64 ./cmd/sing-box > /tmp/build.log 2>&1; ec=$?
+          if [ $ec -ne 0 ]; then grep -m 40 -E '^[#./]|error|undefined|declared|cannot|missing' /tmp/build.log | sed 's/^/::error::build: /'; exit $ec; fi
+          echo "::notice::amd64 build OK"
+      - name: Verify markers and hash
+        working-directory: third_party/sing-box-extended
+        run: |
+          set -eu
           ./sing-box-amd64 version | tee version.txt
           grep -q -- '-localstats-' version.txt
           grep -q 'SBX-TUN-START-DOWN-EXCL-V1' version.txt
@@ -102,29 +113,41 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version: "1.26"
-      - name: Install zig (musl cross toolchain)
+      - name: Install musl aarch64 cross toolchain and lld
         run: |
           set -eu
-          curl -sL -o /tmp/zig.tar.xz https://ziglang.org/download/0.15.1/zig-x86_64-linux-0.15.1.tar.xz
-          sudo tar -xJf /tmp/zig.tar.xz -C /opt
-          echo "/opt/zig-x86_64-linux-0.15.1" >> "$GITHUB_PATH"
-          zig version
+          sudo apt-get update
+          sudo apt-get install -y lld
+          curl -sL -o /tmp/musl-cross.tgz https://musl.cc/aarch64-linux-musl-cross.tgz
+          sudo tar -xzf /tmp/musl-cross.tgz -C /opt
+          /opt/musl-gcc/bin/aarch64-linux-musl-gcc --version
       - uses: actions/download-artifact@v4
         with:
           name: core-sources-2.8.0
           path: third_party
-      - name: Build arm64 core
+      - name: go mod tidy
+        working-directory: third_party/sing-box-extended
         run: |
-          set -eu
-          cd third_party/sing-box-extended
-          go mod tidy
+          set +e
+          go mod tidy > /tmp/tidy.log 2>&1; ec=$?
+          if [ $ec -ne 0 ]; then grep -m 30 -v '^go: downloading' /tmp/tidy.log | sed 's/^/::error::/' ; exit $ec; fi
+      - name: Build arm64 core
+        working-directory: third_party/sing-box-extended
+        run: |
+          set +e
           export GOOS=linux GOARCH=arm64 CGO_ENABLED=1 GOTOOLCHAIN=local
-          export CC='zig cc -target aarch64-linux-musl'
-          export CXX='zig c++ -target aarch64-linux-musl'
-          export CGO_LDFLAGS='-static -Wl,-z,notext -Wl,-z,execstack'
+          export CC=/opt/musl-gcc/bin/aarch64-linux-musl-gcc
+          export CXX=/opt/musl-gcc/bin/aarch64-linux-musl-g++
+          export CGO_LDFLAGS='-fuse-ld=lld -static -Wl,-z,notext -Wl,-z,execstack -Wl,--threads=1 -Wl,--lto-O1'
           go build -p 2 -tags "$CORE_TAGS,with_musl" \
             -ldflags "-s -w -checklinkname=0 -X github.com/sagernet/sing-box/constant.Version=$CORE_VERSION" \
-            -o sing-box-arm64 ./cmd/sing-box
+            -o sing-box-arm64 ./cmd/sing-box > /tmp/build.log 2>&1; ec=$?
+          if [ $ec -ne 0 ]; then grep -m 40 -E '^[#./]|error|undefined|declared|cannot|missing' /tmp/build.log | sed 's/^/::error::build: /'; exit $ec; fi
+          echo "::notice::arm64 build OK"
+      - name: Hash and file type
+        working-directory: third_party/sing-box-extended
+        run: |
+          set -eu
           sha256sum sing-box-arm64 | tee sing-box-arm64.sha256
           file sing-box-arm64
       - uses: actions/upload-artifact@v4
