@@ -32,7 +32,7 @@ func TestSubscriptionDecodeAndAddress(t *testing.T) {
 			t.Fatal("accepted private", ip)
 		}
 	}
-	for _, ip := range []string{"1.1.1.1", "8.8.8.8", "2606:4700:4700::1111"} {
+	for _, ip := range []string{"1.1.2.1", "8.8.8.8", "2606:4700:4700::1111"} {
 		if !publicAddress(netip.MustParseAddr(ip)) {
 			t.Fatal("rejected public", ip)
 		}
