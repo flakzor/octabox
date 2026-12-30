@@ -79,7 +79,7 @@ jobs:
           set +e
           export GOOS=linux GOARCH=amd64 CGO_ENABLED=1 GOTOOLCHAIN=local
           export CC=clang CXX=clang++
-          export CGO_LDFLAGS='-Wl,--threads=1'
+          export CGO_LDFLAGS='-fuse-ld=lld -Wl,--threads=1'
           go build -p 2 -tags "$CORE_TAGS" \
             -ldflags "-s -w -checklinkname=0 -X github.com/sagernet/sing-box/constant.Version=$CORE_VERSION" \
             -o sing-box-amd64 ./cmd/sing-box > /tmp/build.log 2>&1; ec=$?
@@ -152,7 +152,7 @@ jobs:
           export PATH="/opt/zig-x86_64-linux-0.15.1:$PATH"
           export CC='zig cc -target aarch64-linux-musl'
           export CXX='zig c++ -target aarch64-linux-musl'
-          export CGO_LDFLAGS='-static -Wl,-z,notext -Wl,-z,execstack'
+          export CGO_LDFLAGS='-static'
           go build -p 2 -tags "$CORE_TAGS,with_musl" \
             -ldflags "-s -w -checklinkname=0 -X github.com/sagernet/sing-box/constant.Version=$CORE_VERSION" \
             -o sing-box-arm64 ./cmd/sing-box > /tmp/build.log 2>&1; ec=$?
