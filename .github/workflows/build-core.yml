@@ -108,6 +108,8 @@ jobs:
           grep -q '1.14.12-extended-2.8.0' version.txt || { echo "::error::missing 1.14.12-extended-2.8.0 version"; fail=1; }
           [ $vec -eq 0 ] || fail=1
           sha256sum sing-box-amd64 | tee sing-box-amd64.sha256
+          sha256sum sing-box-amd64 | sed 's/^/::error::SHA256-AMD64: /'
+          sha256sum sing-box-amd64 >> version.txt
           file sing-box-amd64
           exit $fail
       - uses: actions/upload-artifact@v4
@@ -188,6 +190,7 @@ jobs:
         run: |
           set -eu
           sha256sum sing-box-arm64 | tee sing-box-arm64.sha256
+          cat sing-box-arm64.sha256 | sed 's/^/::error::SHA256-ARM64: /'
           file sing-box-arm64
       - uses: actions/upload-artifact@v4
         with:
