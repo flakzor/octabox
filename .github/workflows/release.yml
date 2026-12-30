@@ -130,19 +130,27 @@ jobs:
                 CORES_OK=true
                 echo "cores taken from $PREV"
               else
-                echo "previous release cores do not match pinned SHA-256; falling back to build-core artifacts"
+                echo "::error::previous release cores do not match pinned SHA-256; falling back to build-core artifacts"
               fi
             fi
           fi
           if [ "$CORES_OK" != "true" ]; then
             RUN_ID=$(gh run list --workflow build-core.yml --status success --limit 1 --json databaseId --jq '.[0].databaseId')
             [ -n "$RUN_ID" ] || { echo "no successful build-core run to take cores from" >&2; exit 1; }
-            echo "taking cores from build-core run $RUN_ID artifacts"
+            echo "::error::taking cores from build-core run $RUN_ID artifacts"
             gh run download "$RUN_ID" -n sing-box-arm64-mieru3.41 -D "$TMP/arm"
             gh run download "$RUN_ID" -n sing-box-amd64-mieru3.41 -D "$TMP/amd"
-            install -m 0755 "$TMP/arm/sing-box-arm64" \
+            ARM_BIN=$(find "$TMP/arm" -name 'sing-box-arm64' -type f | head -n 1)
+            AMD_BIN=$(find "$TMP/amd" -name 'sing-box-amd64' -type f | head -n 1)
+            echo "::error::fallback binaries: ARM_BIN=$ARM_BIN AMD_BIN=$AMD_BIN"
+            if [ -z "$ARM_BIN" ] || [ -z "$AMD_BIN" ]; then
+              echo "::error::build-core binaries not found; artifact contents:"
+              find "$TMP/arm" "$TMP/amd" | sed 's/^/::error::artifact: /'
+              exit 1
+            fi
+            install -m 0755 "$ARM_BIN" \
               packaging/data/opt/libexec/octabox/sing-box-extended
-            install -m 0755 "$TMP/amd/sing-box-amd64" \
+            install -m 0755 "$AMD_BIN" \
               build/sing-box-ubuntu-amd64
           fi
           echo "$ARM_SHA256  packaging/data/opt/libexec/octabox/sing-box-extended" | sha256sum -c -
