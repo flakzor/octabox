@@ -12,7 +12,7 @@ import (
 
 func TestTrafficPatternRoundtrip(t *testing.T) {
 	app := &App{}
-	input := `{"action":"encode","pattern":{"seed":42,"unlockAll":true,"tcpFragment":{"enable":true,"maxSleepMs":10},"nonce":{"type":"NONCE_TYPE_FIXED","applyToAllUDPPacket":true,"customHexStrings":["00010203","04050607"]},"padding":{"maxEndPaddingLen":100},"lowEntropy":{"mode":"LOW_ENTROPY_MODE_56","maskRotation":"LOW_ENTROPY_MASK_ROTATE_RIGHT_7"}}}`
+	input := `{"action":"encode","pattern":{"seed":42,"unlockAll":true,"tcpFragment":{"enable":true,"maxSleepMs":10,"target":"TCP_FRAGMENT_TARGET_FIRST_WRITE","minLen":16,"maxLen":256,"maxFragments":8},"nonce":{"type":"NONCE_TYPE_FIXED","applyToAllUDPPacket":true,"customHexStrings":["00010203","04050607"]},"padding":{"maxEndPaddingLen":100},"lowEntropy":{"mode":"LOW_ENTROPY_MODE_56","maskRotation":"LOW_ENTROPY_MASK_ROTATE_RIGHT_7"}}}`
 	w := httptest.NewRecorder()
 	app.trafficPattern(w, httptest.NewRequest("POST", "/", bytes.NewBufferString(input)))
 	if w.Code != 200 {
@@ -40,9 +40,29 @@ func TestTrafficPatternRoundtrip(t *testing.T) {
 	if got["pattern"]["seed"] != float64(42) {
 		t.Fatalf("%v", got)
 	}
+	var decoded struct {
+		Pattern struct {
+			Seed        float64 `json:"seed"`
+			TcpFragment struct {
+				Enable       bool    `json:"enable"`
+				MaxSleepMs   float64 `json:"maxSleepMs"`
+				Target       string  `json:"target"`
+				MinLen       float64 `json:"minLen"`
+				MaxLen       float64 `json:"maxLen"`
+				MaxFragments float64 `json:"maxFragments"`
+			} `json:"tcpFragment"`
+		} `json:"pattern"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &decoded); err != nil {
+		t.Fatal(err)
+	}
+	tf := decoded.Pattern.TcpFragment
+	if !tf.Enable || tf.MaxSleepMs != 10 || tf.Target != "TCP_FRAGMENT_TARGET_FIRST_WRITE" || tf.MinLen != 16 || tf.MaxLen != 256 || tf.MaxFragments != 8 {
+		t.Fatalf("tcpFragment roundtrip mismatch: %+v", tf)
+	}
 }
 func TestTrafficPatternInvalidAndUnknown(t *testing.T) {
-	for _, input := range []string{`{"action":"encode","pattern":{"tcpFragment":{"maxSleepMs":101}}}`, `{"action":"encode","pattern":{"nonce":{"minLen":10,"maxLen":2}}}`, `{"action":"encode","pattern":{"padding":{"maxEndPaddingLen":256}}}`, `{"action":"decode","encoded":"KAE="}`} {
+	for _, input := range []string{`{"action":"encode","pattern":{"tcpFragment":{"maxSleepMs":101}}}, `{"action":"encode","pattern":{"tcpFragment":{"maxFragments":1}}}`, `{"action":"encode","pattern":{"tcpFragment":{"minLen":512,"maxLen":256}}}`, `{"action":"encode","pattern":{"tcpFragment":{"maxLen":1025}}}`, `{"action":"encode","pattern":{"tcpFragment":{"target":"TCP_FRAGMENT_TARGET_UNKNOWN"}}}``, `{"action":"encode","pattern":{"nonce":{"minLen":10,"maxLen":2}}}`, `{"action":"encode","pattern":{"padding":{"maxEndPaddingLen":256}}}`, `{"action":"decode","encoded":"KAE="}`} {
 		w := httptest.NewRecorder()
 		(&App{}).trafficPattern(w, httptest.NewRequest("POST", "/", bytes.NewBufferString(input)))
 		if w.Code == 200 {
