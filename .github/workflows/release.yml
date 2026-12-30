@@ -100,27 +100,53 @@ jobs:
           # The cores do not change between panel releases; reuse the exact
           # binaries shipped with the previous release and verify their
           # SHA-256 (docs/CORE_BUILD.md). Update both hashes there and here
-          # when the core itself is rebuilt.
-          PREV=$(gh release list --limit 30 --json tagName --jq '.[].tagName' | grep -v "^v${VERSION}$" | head -n 1)
-          [ -n "$PREV" ] || { echo "no previous release to take cores from" >&2; exit 1; }
-          echo "taking cores from $PREV"
+          # when the core itself is rebuilt. If the previous release still
+          # carries older cores (first release after a core rebuild), fall
+          # back to the reproducible build-core CI artifacts; the pinned
+          # SHA-256 checks below gate both paths.
+          ARM_SHA256=1fc82ac9ad3f4d11d2a3c4d613e51fe3ca37826a25c7346b1d19fb367df03c1c
+          AMD64_SHA256=5ea82ef3d4de1b8c9cafaf020506fd46632b42d639caea0ce99db40226561688
           rm -rf cores-prev && mkdir -p cores-prev build packaging/data/opt/libexec/octabox
-          gh release download "$PREV" \
-            --pattern 'octabox_*_aarch64-3.10.ipk' \
-            --pattern 'octabox_*_amd64.deb' \
-            --dir cores-prev
           TMP=$(mktemp -d)
-          IPK=$(ls cores-prev/*.ipk)
-          tar -xzf "$IPK" -C "$TMP"
-          tar -xzf "$TMP/data.tar.gz" -C "$TMP" ./opt/libexec/octabox/sing-box-extended
-          install -m 0755 "$TMP/opt/libexec/octabox/sing-box-extended" \
-            packaging/data/opt/libexec/octabox/sing-box-extended
-          echo "5285bc60fca48f752d2c434cdcbd53b5c82e396f2cdcbb4e58de57e78aee77be  packaging/data/opt/libexec/octabox/sing-box-extended" | sha256sum -c -
-          DEB=$(ls cores-prev/*.deb)
-          dpkg-deb -x "$DEB" "$TMP/deb"
-          install -m 0755 "$TMP/deb/usr/libexec/octabox/sing-box-extended" \
-            build/sing-box-ubuntu-amd64
-          echo "a85792a975f8b221a6c75317b5f1e8c77ece695c7032272ac57b09db34b260f1  build/sing-box-ubuntu-amd64" | sha256sum -c -
+          CORES_OK=false
+          PREV=$(gh release list --limit 30 --json tagName --jq '.[].tagName' | grep -v "^v${VERSION}$" | head -n 1)
+          if [ -n "$PREV" ]; then
+            echo "trying cores from previous release $PREV"
+            if gh release download "$PREV" \
+              --pattern 'octabox_*_aarch64-3.10.ipk' \
+              --pattern 'octabox_*_amd64.deb' \
+              --dir cores-prev; then
+              IPK=$(ls cores-prev/*.ipk)
+              tar -xzf "$IPK" -C "$TMP"
+              tar -xzf "$TMP/data.tar.gz" -C "$TMP" ./opt/libexec/octabox/sing-box-extended
+              DEB=$(ls cores-prev/*.deb)
+              dpkg-deb -x "$DEB" "$TMP/deb"
+              if [ "$(sha256sum "$TMP/opt/libexec/octabox/sing-box-extended" | cut -d' ' -f1)" = "$ARM_SHA256" ] \
+                && [ "$(sha256sum "$TMP/deb/usr/libexec/octabox/sing-box-extended" | cut -d' ' -f1)" = "$AMD64_SHA256" ]; then
+                install -m 0755 "$TMP/opt/libexec/octabox/sing-box-extended" \
+                  packaging/data/opt/libexec/octabox/sing-box-extended
+                install -m 0755 "$TMP/deb/usr/libexec/octabox/sing-box-extended" \
+                  build/sing-box-ubuntu-amd64
+                CORES_OK=true
+                echo "cores taken from $PREV"
+              else
+                echo "previous release cores do not match pinned SHA-256; falling back to build-core artifacts"
+              fi
+            fi
+          fi
+          if [ "$CORES_OK" != "true" ]; then
+            RUN_ID=$(gh run list --workflow build-core.yml --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+            [ -n "$RUN_ID" ] || { echo "no successful build-core run to take cores from" >&2; exit 1; }
+            echo "taking cores from build-core run $RUN_ID artifacts"
+            gh run download "$RUN_ID" -n sing-box-arm64-mieru3.41 -D "$TMP/arm"
+            gh run download "$RUN_ID" -n sing-box-amd64-mieru3.41 -D "$TMP/amd"
+            install -m 0755 "$TMP/arm/sing-box-arm64" \
+              packaging/data/opt/libexec/octabox/sing-box-extended
+            install -m 0755 "$TMP/amd/sing-box-amd64" \
+              build/sing-box-ubuntu-amd64
+          fi
+          echo "$ARM_SHA256  packaging/data/opt/libexec/octabox/sing-box-extended" | sha256sum -c -
+          echo "$AMD64_SHA256  build/sing-box-ubuntu-amd64" | sha256sum -c -
 
       - name: Build packages
         if: steps.version.outputs.publish == 'true'
