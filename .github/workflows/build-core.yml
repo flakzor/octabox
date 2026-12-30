@@ -87,6 +87,23 @@ jobs:
             -o sing-box-amd64 ./cmd/sing-box > /tmp/build.log 2>&1; ec=$?
           if [ $ec -ne 0 ]; then grep -m 40 -E '^[#./]|error|undefined|declared|cannot|missing' /tmp/build.log | sed 's/^/::error::build: /'; exit $ec; fi
           echo "::notice::amd64 build OK"
+      - name: Diagnose startup crash
+        working-directory: third_party/sing-box-extended
+        run: |
+          set +e
+          sudo apt-get install -y strace >/dev/null 2>&1
+          echo "=== strace run ===" >> version.txt
+          timeout 20 strace -f -o /tmp/st.txt ./sing-box-amd64 version >> version.txt 2>&1
+          echo "strace-run done" >> version.txt
+          tail -40 /tmp/st.txt >> version.txt 2>/dev/null
+          echo "=== diagnostic build without badlinkname/tfogo tags ===" >> version.txt
+          export GOOS=linux GOARCH=amd64 CGO_ENABLED=1 GOTOOLCHAIN=local CC=clang CXX=clang++
+          export CGO_LDFLAGS='-fuse-ld=lld -Wl,--threads=1'
+          TAGS2=$(echo "$CORE_TAGS" | sed 's/badlinkname,//; s/,tfogo_checklinkname0//')
+          go build -p 2 -tags "$TAGS2" -ldflags "-s -w -checklinkname=0 -X github.com/sagernet/sing-box/constant.Version=$CORE_VERSION" -o /tmp/sing-box-diag ./cmd/sing-box >> version.txt 2>&1
+          echo "diag build ec=$?" >> version.txt
+          timeout 15 env GOTRACEBACK=all /tmp/sing-box-diag version >> version.txt 2>&1
+          echo "diag run ec=$?" >> version.txt
       - name: Verify markers and hash
         id: verify
         working-directory: third_party/sing-box-extended
@@ -94,7 +111,7 @@ jobs:
           set +e
           go version -m sing-box-amd64 | head -8 | sed 's/^/::error::buildinfo: /'
           ldd sing-box-amd64 2>&1 | sed 's/^/::error::ldd: /'
-          timeout 15 env GOTRACEBACK=all ./sing-box-amd64 version > version.txt 2>&1; vec=$?
+          timeout 15 env GOTRACEBACK=all ./sing-box-amd64 version >> version.txt 2>&1; vec=$?
           echo "VERSION_EXIT=$vec" >> version.txt
           sed 's/^/::error::version-out: /' version.txt
           echo "::error::version exit code: $vec"
@@ -119,7 +136,7 @@ jobs:
             echo "# build-core diagnostics run $GITHUB_RUN_ID"
             echo "date: $(date -u +%FT%TZ)"
             echo "## version output (amd64)"
-            head -200 third_party/sing-box-extended/version.txt 2>/dev/null
+            head -400 third_party/sing-box-extended/version.txt 2>/dev/null
             echo "## buildinfo"
             go version -m third_party/sing-box-extended/sing-box-amd64 2>/dev/null | head -5
           } > build-core-diagnostics.md
