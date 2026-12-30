@@ -54,11 +54,14 @@ jobs:
     needs: fetch-and-patch
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    outputs:
+      version_exit: ${{ steps.verify.outputs.version_exit }}
+      version_out: ${{ steps.verify.outputs.version_out }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
         with:
-          go-version: "1.26"
+          go-version: "1.26.4"
       - name: Install clang and lld
         run: |
           sudo apt-get update
@@ -86,12 +89,14 @@ jobs:
           if [ $ec -ne 0 ]; then grep -m 40 -E '^[#./]|error|undefined|declared|cannot|missing' /tmp/build.log | sed 's/^/::error::build: /'; exit $ec; fi
           echo "::notice::amd64 build OK"
       - name: Verify markers and hash
+        id: verify
         working-directory: third_party/sing-box-extended
         run: |
           set +e
           go version -m sing-box-amd64 | head -8 | sed 's/^/::error::buildinfo: /'
           ldd sing-box-amd64 2>&1 | sed 's/^/::error::ldd: /'
-          timeout 10 ./sing-box-amd64 version > version.txt 2>&1; vec=$?
+          timeout 15 env GOTRACEBACK=all ./sing-box-amd64 version > version.txt 2>&1; vec=$?
+          { echo "version_exit=$vec"; echo "version_out<<SBXEOF"; head -c 3500 version.txt; echo; echo "SBXEOF"; } >> "$GITHUB_OUTPUT"
           sed 's/^/::error::version-out: /' version.txt
           echo "::error::version exit code: $vec"
           fail=0
@@ -121,7 +126,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
         with:
-          go-version: "1.26"
+          go-version: "1.26.4"
       - name: Install zig (musl cross toolchain)
         run: |
           set +e
