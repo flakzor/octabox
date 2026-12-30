@@ -1,0 +1,36 @@
+name: Bump panel mieru lib (temp)
+
+# One-off job: bump github.com/enfein/mieru/v3 in the panel go.mod to
+# v3.41.0, tidy modules and commit go.mod/go.sum back to the branch.
+# Remove this workflow after the bump commit lands.
+
+on:
+  push:
+    paths:
+      - ".github/workflows/bump-mieru.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  bump:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: Bump mieru and tidy
+        run: |
+          set -eu
+          go get github.com/enfein/mieru/v3@v3.41.0
+          go mod tidy
+          grep -n "enfein/mieru" go.mod
+      - name: Commit go.mod/go.sum
+        run: |
+          set -eu
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add go.mod go.sum
+          git commit -m "bump panel mieru lib to v3.41.0" || echo "nothing to commit"
+          git push origin "HEAD:$GITHUB_REF_NAME"
