@@ -98,16 +98,16 @@ jobs:
           tail -40 /tmp/st.txt >> version.txt 2>/dev/null
           export GOOS=linux GOARCH=amd64 CGO_ENABLED=1 GOTOOLCHAIN=local CC=clang CXX=clang++
           export CGO_LDFLAGS='-fuse-ld=lld -Wl,--threads=1'
-          echo "=== diag H2a: sudoku,cloudflared,naive,usbip,openvpn ===" >> version.txt
-          go build -p 2 -tags "badlinkname,tfogo_checklinkname0,with_sudoku,with_cloudflared,with_naive_outbound,with_usbip,with_openvpn" -ldflags "-s -w -checklinkname=0 -X github.com/sagernet/sing-box/constant.Version=$CORE_VERSION" -o /tmp/sing-box-diagH2a ./cmd/sing-box > /tmp/diagH2a.log 2>&1; echo "diagH2a build ec=$?" >> version.txt
-          tail -6 /tmp/diagH2a.log >> version.txt 2>/dev/null
-          timeout 15 env GOTRACEBACK=all /tmp/sing-box-diagH2a version >> version.txt 2>&1
-          echo "diagH2a run ec=$?" >> version.txt
-          echo "=== diag H2b: openconnect,manager,admin_panel,profiler,v2ray_api ===" >> version.txt
-          go build -p 2 -tags "badlinkname,tfogo_checklinkname0,with_openconnect,with_manager,with_admin_panel,with_profiler,with_v2ray_api" -ldflags "-s -w -checklinkname=0 -X github.com/sagernet/sing-box/constant.Version=$CORE_VERSION" -o /tmp/sing-box-diagH2b ./cmd/sing-box > /tmp/diagH2b.log 2>&1; echo "diagH2b build ec=$?" >> version.txt
-          tail -6 /tmp/diagH2b.log >> version.txt 2>/dev/null
-          timeout 15 env GOTRACEBACK=all /tmp/sing-box-diagH2b version >> version.txt 2>&1
-          echo "diagH2b run ec=$?" >> version.txt
+          echo "=== diag H2a1: sudoku,cloudflared ===" >> version.txt
+          go build -p 2 -tags "badlinkname,tfogo_checklinkname0,with_sudoku,with_cloudflared" -ldflags "-s -w -checklinkname=0 -X github.com/sagernet/sing-box/constant.Version=$CORE_VERSION" -o /tmp/sing-box-diagH2a1 ./cmd/sing-box > /tmp/diagH2a1.log 2>&1; echo "diagH2a1 build ec=$?" >> version.txt
+          tail -6 /tmp/diagH2a1.log >> version.txt 2>/dev/null
+          timeout 15 env GOTRACEBACK=all /tmp/sing-box-diagH2a1 version >> version.txt 2>&1
+          echo "diagH2a1 run ec=$?" >> version.txt
+          echo "=== diag H2a2: naive,usbip,openvpn ===" >> version.txt
+          go build -p 2 -tags "badlinkname,tfogo_checklinkname0,with_naive_outbound,with_usbip,with_openvpn" -ldflags "-s -w -checklinkname=0 -X github.com/sagernet/sing-box/constant.Version=$CORE_VERSION" -o /tmp/sing-box-diagH2a2 ./cmd/sing-box > /tmp/diagH2a2.log 2>&1; echo "diagH2a2 build ec=$?" >> version.txt
+          tail -6 /tmp/diagH2a2.log >> version.txt 2>/dev/null
+          timeout 15 env GOTRACEBACK=all /tmp/sing-box-diagH2a2 version >> version.txt 2>&1
+          echo "diagH2a2 run ec=$?" >> version.txt
       - name: Verify markers and hash
         id: verify
         working-directory: third_party/sing-box-extended
