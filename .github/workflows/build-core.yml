@@ -96,26 +96,18 @@ jobs:
           timeout 20 strace -f -o /tmp/st.txt ./sing-box-amd64 version >> version.txt 2>&1
           echo "strace-run done" >> version.txt
           tail -40 /tmp/st.txt >> version.txt 2>/dev/null
-          echo "=== diag F: clang + bfd, no with_quic ===" >> version.txt
           export GOOS=linux GOARCH=amd64 CGO_ENABLED=1 GOTOOLCHAIN=local CC=clang CXX=clang++
-          export CGO_LDFLAGS='-fuse-ld=bfd'
-          TAGS3=$(echo "$CORE_TAGS" | sed 's/with_quic,//')
-          go build -p 2 -tags "$TAGS3" -ldflags "-s -w -checklinkname=0 -X github.com/sagernet/sing-box/constant.Version=$CORE_VERSION" -o /tmp/sing-box-diagF ./cmd/sing-box > /tmp/diagF.log 2>&1; echo "diagF build ec=$?" >> version.txt
-          tail -8 /tmp/diagF.log >> version.txt 2>/dev/null
-          timeout 15 env GOTRACEBACK=all /tmp/sing-box-diagF version >> version.txt 2>&1
-          echo "diagF run ec=$?" >> version.txt
-          echo "=== diag F2: clang + bfd + --no-eh-frame-hdr, full tags ===" >> version.txt
-          export CGO_LDFLAGS='-fuse-ld=bfd -Wl,--no-eh-frame-hdr'
-          go build -p 2 -tags "$CORE_TAGS" -ldflags "-s -w -checklinkname=0 -X github.com/sagernet/sing-box/constant.Version=$CORE_VERSION" -o /tmp/sing-box-diagF2 ./cmd/sing-box > /tmp/diagF2.log 2>&1; echo "diagF2 build ec=$?" >> version.txt
-          tail -8 /tmp/diagF2.log >> version.txt 2>/dev/null
-          timeout 15 env GOTRACEBACK=all /tmp/sing-box-diagF2 version >> version.txt 2>&1
-          echo "diagF2 run ec=$?" >> version.txt
-          echo "=== diag G: clang + lld, NO feature tags ===" >> version.txt
           export CGO_LDFLAGS='-fuse-ld=lld -Wl,--threads=1'
-          go build -p 2 -tags "badlinkname,tfogo_checklinkname0" -ldflags "-s -w -checklinkname=0 -X github.com/sagernet/sing-box/constant.Version=$CORE_VERSION" -o /tmp/sing-box-diagG ./cmd/sing-box > /tmp/diagG.log 2>&1; echo "diagG build ec=$?" >> version.txt
-          tail -8 /tmp/diagG.log >> version.txt 2>/dev/null
-          timeout 15 env GOTRACEBACK=all /tmp/sing-box-diagG version >> version.txt 2>&1
-          echo "diagG run ec=$?" >> version.txt
+          echo "=== diag H1: first half of feature tags ===" >> version.txt
+          go build -p 2 -tags "badlinkname,tfogo_checklinkname0,with_gvisor,with_dhcp,with_wireguard,with_utls,with_acme,with_clash_api,with_tailscale,with_masque,with_mtproxy,with_trusttunnel,with_call" -ldflags "-s -w -checklinkname=0 -X github.com/sagernet/sing-box/constant.Version=$CORE_VERSION" -o /tmp/sing-box-diagH1 ./cmd/sing-box > /tmp/diagH1.log 2>&1; echo "diagH1 build ec=$?" >> version.txt
+          tail -6 /tmp/diagH1.log >> version.txt 2>/dev/null
+          timeout 15 env GOTRACEBACK=all /tmp/sing-box-diagH1 version >> version.txt 2>&1
+          echo "diagH1 run ec=$?" >> version.txt
+          echo "=== diag H2: second half of feature tags ===" >> version.txt
+          go build -p 2 -tags "badlinkname,tfogo_checklinkname0,with_sudoku,with_cloudflared,with_naive_outbound,with_usbip,with_openvpn,with_openconnect,with_manager,with_admin_panel,with_profiler,with_v2ray_api" -ldflags "-s -w -checklinkname=0 -X github.com/sagernet/sing-box/constant.Version=$CORE_VERSION" -o /tmp/sing-box-diagH2 ./cmd/sing-box > /tmp/diagH2.log 2>&1; echo "diagH2 build ec=$?" >> version.txt
+          tail -6 /tmp/diagH2.log >> version.txt 2>/dev/null
+          timeout 15 env GOTRACEBACK=all /tmp/sing-box-diagH2 version >> version.txt 2>&1
+          echo "diagH2 run ec=$?" >> version.txt
       - name: Verify markers and hash
         id: verify
         working-directory: third_party/sing-box-extended
