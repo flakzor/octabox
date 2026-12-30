@@ -54,9 +54,8 @@ jobs:
     needs: fetch-and-patch
     runs-on: ubuntu-24.04
     timeout-minutes: 60
-    outputs:
-      version_exit: ${{ steps.verify.outputs.version_exit }}
-      version_out: ${{ steps.verify.outputs.version_out }}
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
@@ -96,7 +95,7 @@ jobs:
           go version -m sing-box-amd64 | head -8 | sed 's/^/::error::buildinfo: /'
           ldd sing-box-amd64 2>&1 | sed 's/^/::error::ldd: /'
           timeout 15 env GOTRACEBACK=all ./sing-box-amd64 version > version.txt 2>&1; vec=$?
-          { echo "version_exit=$vec"; echo "version_out<<SBXEOF"; head -c 3500 version.txt; echo; echo "SBXEOF"; } >> "$GITHUB_OUTPUT"
+          echo "VERSION_EXIT=$vec" >> version.txt
           sed 's/^/::error::version-out: /' version.txt
           echo "::error::version exit code: $vec"
           fail=0
@@ -112,6 +111,23 @@ jobs:
         with:
           name: sing-box-amd64-2.8.0
           if-no-files-found: warn
+      - name: Commit build diagnostics
+        if: always()
+        run: |
+          set +e
+          {
+            echo "# build-core diagnostics run $GITHUB_RUN_ID"
+            echo "date: $(date -u +%FT%TZ)"
+            echo "## version output (amd64)"
+            head -200 third_party/sing-box-extended/version.txt 2>/dev/null
+            echo "## buildinfo"
+            go version -m third_party/sing-box-extended/sing-box-amd64 2>/dev/null | head -5
+          } > build-core-diagnostics.md
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add build-core-diagnostics.md
+          git commit -m "build-core diagnostics run $GITHUB_RUN_ID" || true
+          git push origin "HEAD:$GITHUB_REF_NAME" || true
           path: |
             third_party/sing-box-extended/sing-box-amd64
             third_party/sing-box-extended/sing-box-amd64.sha256
