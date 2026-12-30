@@ -115,12 +115,12 @@ jobs:
           tar -xzf "$TMP/data.tar.gz" -C "$TMP" ./opt/libexec/octabox/sing-box-extended
           install -m 0755 "$TMP/opt/libexec/octabox/sing-box-extended" \
             packaging/data/opt/libexec/octabox/sing-box-extended
-          echo "5285bc60fca48f752d2c434cdcbd53b5c82e396f2cdcbb4e58de57e78aee77be  packaging/data/opt/libexec/octabox/sing-box-extended" | sha256sum -c -
+          echo "8513aa39f000e18d97e5dbb5aa3028515b5885a1d0edf19c83b7a3dbe4023d0a  packaging/data/opt/libexec/octabox/sing-box-extended" | sha256sum -c -
           DEB=$(ls cores-prev/*.deb)
           dpkg-deb -x "$DEB" "$TMP/deb"
           install -m 0755 "$TMP/deb/usr/libexec/octabox/sing-box-extended" \
             build/sing-box-ubuntu-amd64
-          echo "a85792a975f8b221a6c75317b5f1e8c77ece695c7032272ac57b09db34b260f1  build/sing-box-ubuntu-amd64" | sha256sum -c -
+          echo "8bed1cf82b95cc260e83024b34b431f675540877fdcfcbfd6127e64503ddbfc6  build/sing-box-ubuntu-amd64" | sha256sum -c -
 
       - name: Build packages
         if: steps.version.outputs.publish == 'true'

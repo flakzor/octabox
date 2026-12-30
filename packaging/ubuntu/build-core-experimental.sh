@@ -18,7 +18,7 @@ export CGO_LDFLAGS='-fuse-ld=lld-22 -Wl,--threads=1 -Wl,--lto-O1'
 cd "$SRC"
 "$GO" build -p 1 \
   -tags 'with_quic,with_utls,with_clash_api,with_trusttunnel,with_naive_outbound,with_v2ray_api,badlinkname,tfogo_checklinkname0' \
-  -ldflags '-s -w -checklinkname=0 -X github.com/sagernet/sing-box/constant.Version=1.14.9-extended-2.7.5-mieru3.40-localstats-upstream-sniff' \
+  -ldflags '-s -w -checklinkname=0 -X github.com/sagernet/sing-box/constant.Version=1.14.12-extended-2.8.0-mieru3.41-localstats-upstream-sniff' \
   -o "$OUT" ./cmd/sing-box
 "$OUT" version
 sha256sum "$OUT"

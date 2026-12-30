@@ -54,8 +54,6 @@ jobs:
     needs: fetch-and-patch
     runs-on: ubuntu-24.04
     timeout-minutes: 60
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
@@ -122,24 +120,6 @@ jobs:
             third_party/sing-box-extended/version.txt
           if-no-files-found: warn
           retention-days: 30
-      - name: Commit build diagnostics
-        if: always()
-        run: |
-          set +e
-          {
-            echo "# build-core diagnostics run $GITHUB_RUN_ID"
-            echo "date: $(date -u +%FT%TZ)"
-            echo "## version output (amd64)"
-            head -600 third_party/sing-box-extended/version.txt 2>/dev/null
-            echo "## buildinfo"
-            go version -m third_party/sing-box-extended/sing-box-amd64 2>/dev/null | head -5
-          } > build-core-diagnostics.md
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add build-core-diagnostics.md
-          git commit -m "build-core diagnostics run $GITHUB_RUN_ID" || true
-          git push origin "HEAD:$GITHUB_REF_NAME" || true
-
   arm64:
     needs: fetch-and-patch
     runs-on: ubuntu-24.04

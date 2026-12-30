@@ -40,10 +40,10 @@ go build -buildvcs=false -p 2 \
 
 Ожидаемый SHA-256 релизного ARM64-ядра (проверяется в `scripts/build-ipk.sh`):
 ```
-5285bc60fca48f752d2c434cdcbd53b5c82e396f2cdcbb4e58de57e78aee77be
+8513aa39f000e18d97e5dbb5aa3028515b5885a1d0edf19c83b7a3dbe4023d0a
 ```
 
 Ожидаемый SHA-256 релизного AMD64-ядра для Ubuntu:
 ```
-a85792a975f8b221a6c75317b5f1e8c77ece695c7032272ac57b09db34b260f1
+8bed1cf82b95cc260e83024b34b431f675540877fdcfcbfd6127e64503ddbfc6
 ```

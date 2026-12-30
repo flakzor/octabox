@@ -12,7 +12,7 @@ CORE="$ROOT/packaging/data/opt/libexec/octabox/sing-box-extended"
 [ -f "$CORE" ] || { echo "Missing the expected ARM64 core; see docs/CORE_BUILD.md" >&2; exit 1; }
 HELPER="$ROOT/packaging/data/opt/libexec/octabox/uninstall-self"
 [ -f "$HELPER" ] || { echo "Missing uninstall helper" >&2; exit 1; }
-EXPECTED_CORE_SHA256=5285bc60fca48f752d2c434cdcbd53b5c82e396f2cdcbb4e58de57e78aee77be
+EXPECTED_CORE_SHA256=8513aa39f000e18d97e5dbb5aa3028515b5885a1d0edf19c83b7a3dbe4023d0a
 ACTUAL_CORE_SHA256=$(sha256sum "$CORE" | cut -d' ' -f1)
 [ "$ACTUAL_CORE_SHA256" = "$EXPECTED_CORE_SHA256" ] || { echo "Core checksum mismatch" >&2; exit 1; }
 mkdir -p "$OUT" "$BUILD"
