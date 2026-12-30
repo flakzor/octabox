@@ -1,12 +1,12 @@
-# build-core diagnostics run 52759051808
-date: 2026-12-30T13:30:43Z
+# build-core diagnostics run 52760319699
+date: 2026-12-30T13:38:22Z
 ## version output (amd64)
 sing-box version 1.14.12-extended-2.8.0-mieru3.41-localstats-upstream-sniff
 SBX-TUN-START-DOWN-EXCL-V1
 
 Environment: go1.26.4 linux/amd64
 Tags: with_gvisor,with_quic,with_dhcp,with_wireguard,with_utls,with_acme,with_clash_api,with_tailscale,with_masque,with_mtproxy,with_trusttunnel,with_call,with_sudoku,with_cloudflared,with_naive_outbound,with_usbip,with_openvpn,with_openconnect,badlinkname,tfogo_checklinkname0,with_manager,with_admin_panel,with_profiler,with_v2ray_api
-Revision: 2a77b1a664b47fb0a760f2f30e5215ccc841758a
+Revision: 2f18e7604383181b8cfeda7e64f96c9693affb54
 CGO: enabled
 VERSION_EXIT=0
 ## buildinfo
