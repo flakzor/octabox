@@ -26,7 +26,7 @@ import (
 	"time"
 )
 
-var version = "1.2.3"
+var version = "1.2.4"
 
 //go:embed web
 var webFS embed.FS
@@ -211,6 +211,7 @@ func (a *App) routes() http.Handler {
 	mux.Handle("POST /api/geo-country/update", a.auth(http.HandlerFunc(a.geoUpdate)))
 	mux.Handle("GET /api/state", a.auth(http.HandlerFunc(a.state)))
 	mux.Handle("GET /api/core/status", a.auth(http.HandlerFunc(a.coreStatus)))
+	mux.Handle("GET /api/system", a.auth(http.HandlerFunc(a.systemInfo)))
 	mux.Handle("POST /api/panel-display", a.auth(http.HandlerFunc(a.updatePanelDisplay)))
 	mux.Handle("GET /api/config", a.auth(http.HandlerFunc(a.configPreview)))
 	mux.Handle("GET /api/logs", a.auth(http.HandlerFunc(a.logs)))
@@ -298,6 +299,13 @@ func decodeBody(r *http.Request, dst interface{}) error {
 
 // Lightweight authenticated status for detecting core state changes without
 // repeatedly transferring configuration, profiles or other private settings.
+// systemInfo is polled by the status page every few seconds; the full
+// /api/state snapshot refreshes only on actions, which made the
+// memory/CPU card look frozen.
+func (a *App) systemInfo(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, readSystemInfo())
+}
 func (a *App) coreStatus(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	running, pid, startedAt, _ := coreRunner.Running()

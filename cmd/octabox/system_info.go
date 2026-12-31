@@ -140,7 +140,7 @@ func sampleCPUPercent(stat string) float64 {
 	defer cpuSample.Unlock()
 	prevTotal, prevIdle, prevAt := cpuSample.total, cpuSample.idle, cpuSample.at
 	cpuSample.total, cpuSample.idle, cpuSample.at = total, idle, time.Now()
-	if prevAt.IsZero() || total <= prevTotal {
+	if prevAt.IsZero() || total <= prevTotal || time.Since(prevAt) > 30*time.Second {
 		return -1
 	}
 	return cpuPercentBetween(prevTotal, prevIdle, total, idle)
