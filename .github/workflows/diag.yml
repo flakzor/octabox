@@ -1,0 +1,26 @@
+name: Diag
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+      - name: Vet and test with annotations
+        run: |
+          set +e
+          go vet ./... > /tmp/vet.log 2>&1; echo "vet exit=$?"
+          go test ./... > /tmp/test.log 2>&1; echo "test exit=$?"
+          head -40 /tmp/vet.log | while IFS= read -r l; do echo "::error::VET $l"; done
+          grep -E "^(--- FAIL|FAIL|ok |panic)" /tmp/test.log | head -30 | while IFS= read -r l; do echo "::error::TEST $l"; done
+          grep -A6 "^--- FAIL" /tmp/test.log | head -80 | while IFS= read -r l; do echo "::error::DETAIL $l"; done
+          grep -E "\.go:[0-9]+:" /tmp/test.log | head -40 | while IFS= read -r l; do echo "::error::LOC $l"; done
