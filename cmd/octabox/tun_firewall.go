@@ -187,15 +187,15 @@ func parseFirewallDump(out string) (chainExists, inputJump bool, rules map[strin
 	rules = map[string]bool{}
 	for _, line := range strings.Split(out, "\n") {
 		f := strings.Fields(line)
-		if len(f) < 3 {
+		if len(f) < 2 {
 			continue
 		}
 		switch {
 		case f[0] == "-N" && f[1] == tunFirewallChain:
 			chainExists = true
-		case f[0] == "-A" && f[1] == "INPUT" && hasJumpTarget(f, tunFirewallChain):
+		case f[0] == "-A" && len(f) >= 3 && f[1] == "INPUT" && hasJumpTarget(f, tunFirewallChain):
 			inputJump = true
-		case f[0] == "-A" && f[1] == tunFirewallChain:
+		case f[0] == "-A" && len(f) >= 3 && f[1] == tunFirewallChain:
 			if key, ok := firewallRuleKey(f); ok {
 				rules[key] = true
 			}
