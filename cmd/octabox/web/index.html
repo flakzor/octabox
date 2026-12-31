@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Octabox</title>
-<link rel="icon" type="image/svg+xml" href="/favicon.svg?v=1.1.2">
-<script src="/theme.js?v=1.1.2"></script>
-<link rel="stylesheet" href="/style.css?v=1.1.2">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg?v=1.2.0">
+<script src="/theme.js?v=1.2.0"></script>
+<link rel="stylesheet" href="/style.css?v=1.2.0">
 </head>
 <body>
 <div id="login" class="login hidden">
@@ -166,6 +166,7 @@
     <h2 id="web-settings">Адрес панели</h2>
     <div class="grid2">
       <label>Адрес <input id="webListen" placeholder="0.0.0.0:9090"><small class="field-help">IP и порт: 0.0.0.0:9090 — все IPv4-адреса; 127.0.0.1:9090 — только на роутере; LAN-IP:9090 — конкретный локальный адрес. Доступ разрешён из частных адресов; ограничьте порт firewall на WAN и в недоверенных сетях.</small></label>
+      <label>Разрешённые имена Host <input id="webHosts" placeholder="router.local, octabox.lan"><small class="field-help">Имена, через которые можно открывать панель, кроме IP-адресов и localhost (через запятую). Запросы с чужим именем Host отклоняются: это защищает панель от подмены ответа DNS (DNS-rebinding). Пусто — разрешены только IP и localhost.</small></label>
     </div>
     <p class="hint">При смене адреса панель применит его после проверки и откроет новый адрес.</p>
     <div class="row"><button type="submit">Сохранить адрес панели</button></div>
@@ -342,6 +343,6 @@
  </div>
 </dialog>
 <div id="toast" class="toast hidden" role="status" aria-live="polite" aria-atomic="true"></div>
-<script src="/app.js?v=1.1.2"></script>
+<script src="/app.js?v=1.2.0"></script>
 </body>
 </html>

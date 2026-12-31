@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -38,6 +39,47 @@ type Runner struct {
 	natState         string
 	recoveryDir      string
 	startupDownArmed map[string]string
+	plannedStop      bool
+	acceptedCmd      *exec.Cmd
+	watchdogGen      uint64
+	watchdogCancel   context.CancelFunc
+	restartCount     int
+}
+
+// coreWatchdogDelays: паузы между автоматическими перезапусками ядра после
+// неожиданной остановки. После исчерпания списка используется последняя пауза.
+var coreWatchdogDelays = []time.Duration{time.Second, 5 * time.Second, 30 * time.Second}
+
+// coreReadyProbeTimeout: сколько ждём ответа SOCKS-порта после старта ядра.
+var coreReadyProbeTimeout = time.Second
+
+func watchdogDelay(n int) time.Duration {
+	if n < 0 {
+		n = 0
+	}
+	if n >= len(coreWatchdogDelays) {
+		return coreWatchdogDelays[len(coreWatchdogDelays)-1]
+	}
+	return coreWatchdogDelays[n]
+}
+
+// cancelWatchdogLocked отменяет запланированный перезапуск. Вызывается при зажатом r.mu.
+func (r *Runner) cancelWatchdogLocked() {
+	if r.watchdogCancel != nil {
+		r.watchdogCancel()
+		r.watchdogCancel = nil
+	}
+	r.watchdogGen++
+}
+
+// armWatchdogLocked ставит новый watchdog и возвращает его контекст и поколение.
+// Вызывается при зажатом r.mu.
+func (r *Runner) armWatchdogLocked() (context.Context, uint64) {
+	r.cancelWatchdogLocked()
+	ctx, cancel := context.WithCancel(context.Background())
+	r.watchdogCancel = cancel
+	r.watchdogGen++
+	return ctx, r.watchdogGen
 }
 
 var coreRunner = &Runner{}
@@ -88,7 +130,15 @@ func checkCandidate(settings Settings, profiles []Profile) error {
 func (r *Runner) Start(settings Settings, profiles []Profile) error {
 	r.opMu.Lock()
 	defer r.opMu.Unlock()
-	return r.start(settings, profiles)
+	// Cold start: the runtime attempt checks its own generated config, so a
+	// separate candidate preflight would only duplicate that check. Restart
+	// still preflights because the old core must survive an invalid candidate.
+	r.mu.Lock()
+	r.plannedStop = true
+	r.cancelWatchdogLocked()
+	r.restartCount = 0
+	r.mu.Unlock()
+	return r.startPrepared(settings, profiles)
 }
 func (r *Runner) start(settings Settings, profiles []Profile) error {
 	if running, _, _, _ := r.Running(); running {
@@ -100,17 +150,18 @@ func (r *Runner) start(settings Settings, profiles []Profile) error {
 	return r.startPrepared(settings, profiles)
 }
 
-// The candidate has already passed core check. Optional statistics still has
-// its own separate runtime-config check; fallback never skips the preflight.
+// Каждую попытку проверяем отдельно, а при полном отказе возвращаем все
+// ошибки сразу: по одной последней понять, что именно не так, невозможно.
 func (r *Runner) startPrepared(settings Settings, profiles []Profile) error {
+	var errs []string
 	for _, options := range [][2]bool{{true, true}, {false, true}, {true, false}, {false, false}} {
 		if err := r.startAttempt(settings, profiles, options[0], options[1]); err == nil {
 			return nil
-		} else if !options[0] && !options[1] {
-			return err
+		} else {
+			errs = append(errs, err.Error())
 		}
 	}
-	return fmt.Errorf("core start failed")
+	return fmt.Errorf("все варианты запуска ядра неудачны: %s", strings.Join(errs, " | "))
 }
 
 func (r *Runner) startAttempt(settings Settings, profiles []Profile, withStats, withGroups bool) error {
@@ -120,17 +171,21 @@ func (r *Runner) startAttempt(settings Settings, profiles []Profile, withStats, 
 	if running {
 		return fmt.Errorf("ядро уже запущено")
 	}
-	if withStats {
-		hasSOCKS := false
-		for _, inbound := range effectiveInbounds(settings) {
-			if inbound.Enabled && (inbound.Type == "socks" || inbound.Type == "tun") {
-				hasSOCKS = true
-				break
-			}
+	hasSOCKS := false
+	socksPort := 0
+	for _, inbound := range effectiveInbounds(settings) {
+		if !inbound.Enabled {
+			continue
 		}
-		if !hasSOCKS {
-			return fmt.Errorf("no active supported inbounds")
+		if inbound.Type == "socks" || inbound.Type == "tun" {
+			hasSOCKS = true
 		}
+		if inbound.Type == "socks" && socksPort == 0 {
+			socksPort = inbound.Port
+		}
+	}
+	if withStats && !hasSOCKS {
+		return fmt.Errorf("no active supported inbounds")
 	}
 	configPath, err := writeConfig(settings.ConfigDir, settings, profiles)
 	if err != nil {
@@ -138,16 +193,6 @@ func (r *Runner) startAttempt(settings Settings, profiles []Profile, withStats, 
 	}
 	var statsDir, statsPath string
 	if withStats {
-		hasSOCKS := false
-		for _, inbound := range effectiveInbounds(settings) {
-			if inbound.Enabled && (inbound.Type == "socks" || inbound.Type == "tun") {
-				hasSOCKS = true
-				break
-			}
-		}
-		if !hasSOCKS {
-			return fmt.Errorf("no active supported inbounds")
-		}
 		if !supportsLocalStats(settings) {
 			return fmt.Errorf("core does not advertise local statistics")
 		}
@@ -310,24 +355,84 @@ func (r *Runner) startAttempt(settings Settings, profiles []Profile, withStats, 
 				_ = os.Remove(settings.CorePidFile + ".identity")
 			}
 		}
+		// Watchdog: ядро, которое успело стартовать и упало не по нашей воле,
+		// перезапускается с нарастающей паузой. Плановая остановка (Stop,
+		// Restart) и неудачные стартовые попытки сюда не попадают.
+		var wctx context.Context
+		var gen uint64
+		planned := r.plannedStop
+		if r.acceptedCmd == cmd && !planned {
+			wctx, gen = r.armWatchdogLocked()
+		}
+		delay := watchdogDelay(r.restartCount)
 		r.mu.Unlock()
+		if err != nil && !planned {
+			log.Printf("ядро завершилось: %v", err)
+		}
+		if wctx != nil {
+			log.Printf("ядро: автоматический перезапуск через %s", delay)
+			go r.watchdogRestart(wctx, gen, delay)
+		}
 		close(done)
 	}()
-	select {
-	case <-done:
-		return fmt.Errorf("ядро завершилось при запуске; смотрите журнал %s", settings.LogFile)
-	case <-time.After(700 * time.Millisecond):
+	if err := r.waitCoreReady(done, settings, socksPort); err != nil {
+		return err
 	}
 	r.mu.Lock()
 	r.activeSettings = cloneJSON(settings)
 	r.activeProfiles = cloneJSON(profiles)
+	r.acceptedCmd = cmd
+	r.plannedStop = false
 	r.mu.Unlock()
 	return nil
 }
-func (r *Runner) Stop() error { r.opMu.Lock(); defer r.opMu.Unlock(); return r.stop() }
+
+// waitCoreReady: процесс должен пережить короткую начальную фазу, а его
+// SOCKS-порт — начать принимать соединения. Одна лишь пауза (прежние 700 мс)
+// принимала за успех и ядро, умирающее сразу после старта.
+func (r *Runner) waitCoreReady(done <-chan struct{}, settings Settings, socksPort int) error {
+	select {
+	case <-done:
+		return fmt.Errorf("ядро завершилось при запуске; смотрите журнал %s", settings.LogFile)
+	case <-time.After(150 * time.Millisecond):
+	}
+	if socksPort <= 0 {
+		return nil
+	}
+	addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(socksPort))
+	deadline := time.Now().Add(coreReadyProbeTimeout)
+	for {
+		conn, err := netDialTimeout("tcp", addr, 200*time.Millisecond)
+		if err == nil {
+			conn.Close()
+			return nil
+		}
+		select {
+		case <-done:
+			return fmt.Errorf("ядро завершилось при запуске; смотрите журнал %s", settings.LogFile)
+		default:
+		}
+		if time.Now().After(deadline) {
+			// Не валим старт из-за медленной готовности порта: ранний выход
+			// ядра уже отсекается пробой выше, а watchdog подхватит падение.
+			log.Printf("ядро: SOCKS-порт %d ещё не отвечает; продолжаем старт", socksPort)
+			return nil
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+func (r *Runner) Stop() error {
+	r.opMu.Lock()
+	defer r.opMu.Unlock()
+	r.mu.Lock()
+	r.cancelWatchdogLocked()
+	r.mu.Unlock()
+	return r.stop()
+}
 func (r *Runner) stop() error {
 	r.mu.Lock()
 	cmd, done := r.cmd, r.done
+	r.plannedStop = true
 	r.mu.Unlock()
 	if cmd == nil {
 		return nil
@@ -379,6 +484,40 @@ func (r *Runner) Restart(settings Settings, profiles []Profile) error {
 		return err
 	}
 	return nil
+}
+
+// watchdogRestart перезапускает ядро после неожиданной остановки. Работает
+// только при том же поколении watchdog и пока остановка не стала плановой.
+func (r *Runner) watchdogRestart(ctx context.Context, gen uint64, delay time.Duration) {
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	select {
+	case <-timer.C:
+	case <-ctx.Done():
+		return
+	}
+	r.opMu.Lock()
+	defer r.opMu.Unlock()
+	r.mu.Lock()
+	if gen != r.watchdogGen || r.plannedStop {
+		r.mu.Unlock()
+		return
+	}
+	settings := cloneJSON(r.activeSettings)
+	profiles := cloneJSON(r.activeProfiles)
+	r.mu.Unlock()
+	if settings.CorePath == "" {
+		return
+	}
+	if err := r.startPrepared(settings, profiles); err != nil {
+		log.Printf("ядро: автоматический перезапуск не удался: %v", err)
+		return
+	}
+	r.mu.Lock()
+	r.restartCount++
+	n := r.restartCount
+	r.mu.Unlock()
+	log.Printf("ядро: перезапущено автоматически (попытка %d)", n)
 }
 
 func (r *Runner) Logs(lines int) (string, error) {

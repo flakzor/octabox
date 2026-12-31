@@ -267,15 +267,9 @@ func (a *App) installUpdateIn(w http.ResponseWriter, r *http.Request, dir, helpe
 		writeError(w, 400, "понижение доступно только для Entware и требует отдельного подтверждения")
 		return
 	}
+	ip := clientIP(r)
 	a.authData.mu.Lock()
-	unlock, err := passwordFileLock(a.store.dir)
-	if err != nil {
-		a.authData.mu.Unlock()
-		writeError(w, 500, "не удалось проверить пароль")
-		return
-	}
-	if time.Now().Before(a.authData.blockedUntil) {
-		unlock()
+	if a.ipBlockedLocked(ip) {
 		a.authData.mu.Unlock()
 		writeError(w, 429, "слишком много попыток, повторите позже")
 		return
@@ -287,23 +281,40 @@ func (a *App) installUpdateIn(w http.ResponseWriter, r *http.Request, dir, helpe
 		sess, ok = a.authData.sessions[cookie.Value]
 	}
 	if err != nil || !ok || time.Now().After(sess.expires) || sess.hash != sha256.Sum256(hash) {
+		a.authData.mu.Unlock()
+		writeError(w, 401, "сеанс истёк; войдите снова")
+		return
+	}
+	a.authData.mu.Unlock()
+	// Bcrypt outside the session mutex; the final section below re-validates
+	// the hash under both locks (SSH reset may have intervened).
+	if !acquireBcrypt() {
+		writeError(w, 429, "слишком много попыток, повторите позже")
+		return
+	}
+	compareErr := bcrypt.CompareHashAndPassword(hash, []byte(body.Password))
+	releaseBcrypt()
+	if compareErr != nil {
+		a.authData.mu.Lock()
+		a.recordFailureLocked(ip)
+		a.authData.mu.Unlock()
+		writeError(w, 403, "неверный пароль")
+		return
+	}
+	a.authData.mu.Lock()
+	unlock, err := passwordFileLock(a.store.dir)
+	if err != nil {
+		a.authData.mu.Unlock()
+		writeError(w, 500, "не удалось проверить пароль")
+		return
+	}
+	if now, herr := a.currentHash(); herr != nil || string(now) != string(hash) {
 		unlock()
 		a.authData.mu.Unlock()
 		writeError(w, 401, "сеанс истёк; войдите снова")
 		return
 	}
-	if bcrypt.CompareHashAndPassword(hash, []byte(body.Password)) != nil {
-		a.authData.failures++
-		if a.authData.failures >= 5 {
-			a.authData.failures = 0
-			a.authData.blockedUntil = time.Now().Add(time.Minute)
-		}
-		unlock()
-		a.authData.mu.Unlock()
-		writeError(w, 403, "неверный пароль")
-		return
-	}
-	a.authData.failures = 0
+	a.clearAttemptsLocked(ip)
 	unlock()
 	a.authData.mu.Unlock()
 	lock, err := updateLock(dir)

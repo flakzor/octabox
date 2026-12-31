@@ -20,14 +20,14 @@ func TestRestartChecksCandidateOnceAndPreservesRunningOnInvalid(t *testing.T) {
 	}
 	defer r.Stop()
 	readCount := func() int { b, _ := os.ReadFile(log); return strings.Count(string(b), "check") }
-	// Candidate and private runtime configuration are checked separately.
-	if n := readCount(); n != 2 {
+	// Cold start checks only the private runtime configuration.
+	if n := readCount(); n != 1 {
 		t.Fatalf("start check count %d", n)
 	}
 	if err := r.Restart(s, nil); err != nil {
 		t.Fatal(err)
 	}
-	if n := readCount(); n != 4 {
+	if n := readCount(); n != 3 {
 		t.Fatalf("restart check count %d", n)
 	}
 	running, pid, _, _ := r.Running()
@@ -43,7 +43,7 @@ func TestRestartChecksCandidateOnceAndPreservesRunningOnInvalid(t *testing.T) {
 	if !running || pid2 != pid {
 		t.Fatal("old core stopped before validation")
 	}
-	if n := readCount(); n != 5 {
+	if n := readCount(); n != 4 {
 		t.Fatalf("invalid check count %d", n)
 	}
 }

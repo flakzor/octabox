@@ -49,6 +49,47 @@ func (a *App) performUninstall(w http.ResponseWriter, r *http.Request, allowedDi
 		writeError(w, 400, "автоматическое удаление доступно только для стандартной установки Entware")
 		return
 	}
+	ip := clientIP(r)
+	// Snapshot and session check under the mutex; bcrypt runs unlocked, the
+	// final section re-validates under both locks before launching removal.
+	a.authData.mu.Lock()
+	if a.ipBlockedLocked(ip) {
+		a.authData.mu.Unlock()
+		writeError(w, 429, "слишком много попыток, повторите позже")
+		return
+	}
+	hash, err := a.currentHash()
+	if err != nil {
+		a.authData.mu.Unlock()
+		writeError(w, 500, "не удалось проверить пароль")
+		return
+	}
+	cookie, err := r.Cookie("octabox_session")
+	if err != nil {
+		a.authData.mu.Unlock()
+		writeError(w, 401, "войдите с паролем")
+		return
+	}
+	sess, ok := a.authData.sessions[cookie.Value]
+	if !ok || time.Now().After(sess.expires) || sess.hash != sha256.Sum256(hash) {
+		a.authData.mu.Unlock()
+		writeError(w, 401, "сеанс истёк; войдите снова")
+		return
+	}
+	a.authData.mu.Unlock()
+	if !acquireBcrypt() {
+		writeError(w, 429, "слишком много попыток, повторите позже")
+		return
+	}
+	compareErr := bcrypt.CompareHashAndPassword(hash, []byte(body.Password))
+	releaseBcrypt()
+	if compareErr != nil {
+		a.authData.mu.Lock()
+		a.recordFailureLocked(ip)
+		a.authData.mu.Unlock()
+		writeError(w, 403, "неверный пароль")
+		return
+	}
 	a.authData.mu.Lock()
 	defer a.authData.mu.Unlock()
 	unlock, err := passwordFileLock(a.store.dir)
@@ -57,35 +98,17 @@ func (a *App) performUninstall(w http.ResponseWriter, r *http.Request, allowedDi
 		return
 	}
 	defer unlock()
-	if time.Now().Before(a.authData.blockedUntil) {
-		writeError(w, 429, "слишком много попыток, повторите позже")
-		return
-	}
-	hash, err := a.currentHash()
-	if err != nil {
-		writeError(w, 500, "не удалось проверить пароль")
-		return
-	}
-	cookie, err := r.Cookie("octabox_session")
+	cookie, err = r.Cookie("octabox_session")
 	if err != nil {
 		writeError(w, 401, "войдите с паролем")
 		return
 	}
-	sess, ok := a.authData.sessions[cookie.Value]
-	if !ok || time.Now().After(sess.expires) || sess.hash != sha256.Sum256(hash) {
+	sess, ok = a.authData.sessions[cookie.Value]
+	if now, herr := a.currentHash(); herr != nil || string(now) != string(hash) || !ok || time.Now().After(sess.expires) || sess.hash != sha256.Sum256(hash) {
 		writeError(w, 401, "сеанс истёк; войдите снова")
 		return
 	}
-	if bcrypt.CompareHashAndPassword(hash, []byte(body.Password)) != nil {
-		a.authData.failures++
-		if a.authData.failures >= 5 {
-			a.authData.failures = 0
-			a.authData.blockedUntil = time.Now().Add(time.Minute)
-		}
-		writeError(w, 403, "неверный пароль")
-		return
-	}
-	a.authData.failures = 0
+	a.clearAttemptsLocked(ip)
 	uninstallMu.Lock()
 	defer uninstallMu.Unlock()
 	if uninstallStarted {

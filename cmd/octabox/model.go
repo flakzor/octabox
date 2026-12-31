@@ -295,6 +295,7 @@ type Settings struct {
 	Groups           []FallbackGroup  `json:"groups,omitempty"`
 	Inbounds         []ManagedInbound `json:"inbounds"`
 	WebListen        string           `json:"webListen"`
+	WebAllowedHosts  []string         `json:"webAllowedHosts,omitempty"`
 	WebToken         string           `json:"webToken,omitempty"`
 	AutoStart        bool             `json:"autoStart"`
 	LogLevel         string           `json:"logLevel"`
@@ -558,6 +559,13 @@ func cloneJSON[T any](v T) T {
 		panic(err)
 	}
 	return out
+}
+// webSurface returns the listen address and configured Host allowlist
+// without cloning every profile (called on each HTTP request).
+func (s *Store) webSurface() (string, []string) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.Settings.WebListen, append([]string(nil), s.Settings.WebAllowedHosts...)
 }
 func (s *Store) Snapshot() (Settings, []Profile) {
 	s.mu.RLock()

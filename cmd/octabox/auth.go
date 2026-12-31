@@ -24,11 +24,83 @@ type session struct {
 	hash    [32]byte
 	expires time.Time
 }
-type authState struct {
-	mu           sync.Mutex
-	sessions     map[string]session
+type ipAttempt struct {
 	failures     int
 	blockedUntil time.Time
+	last         time.Time
+}
+type authState struct {
+	mu       sync.Mutex
+	sessions map[string]session
+	attempts map[string]*ipAttempt
+}
+
+// Bcrypt is deliberately expensive; bound how many verifications run at once
+// so a few login attempts cannot saturate a weak router CPU.
+var bcryptSem = make(chan struct{}, 2)
+
+func acquireBcrypt() bool {
+	select {
+	case bcryptSem <- struct{}{}:
+		return true
+	case <-time.After(10 * time.Second):
+		return false
+	}
+}
+func releaseBcrypt() { <-bcryptSem }
+
+func clientIP(r *http.Request) string {
+	if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+		return strings.ToLower(host)
+	}
+	return strings.ToLower(r.RemoteAddr)
+}
+
+// ipBlockedLocked reports whether ip is currently locked out. Caller holds mu.
+func (a *App) ipBlockedLocked(ip string) bool {
+	att := a.authData.attempts[ip]
+	if att == nil {
+		return false
+	}
+	if !att.blockedUntil.IsZero() && time.Now().Before(att.blockedUntil) {
+		return true
+	}
+	if !att.blockedUntil.IsZero() {
+		att.blockedUntil = time.Time{}
+		att.failures = 0
+	}
+	return false
+}
+
+// recordFailureLocked counts a failed attempt from ip. Caller holds mu.
+func (a *App) recordFailureLocked(ip string) {
+	if a.authData.attempts == nil {
+		a.authData.attempts = map[string]*ipAttempt{}
+	}
+	if len(a.authData.attempts) > 512 {
+		cutoff := time.Now().Add(-15 * time.Minute)
+		for k, v := range a.authData.attempts {
+			if v.last.Before(cutoff) && !time.Now().Before(v.blockedUntil) {
+				delete(a.authData.attempts, k)
+			}
+		}
+	}
+	att := a.authData.attempts[ip]
+	if att == nil {
+		att = &ipAttempt{}
+		a.authData.attempts[ip] = att
+	}
+	att.failures++
+	att.last = time.Now()
+	if att.failures >= 5 {
+		att.blockedUntil = time.Now().Add(time.Minute)
+		att.failures = 0
+	}
+}
+
+// clearAttemptsLocked resets the counter for ip. Caller holds mu.
+func (a *App) clearAttemptsLocked(ip string) {
+	delete(a.authData.attempts, ip)
 }
 
 func (a *App) passwordFile() string { return filepath.Join(a.store.dir, "password.hash") }
@@ -119,9 +191,11 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 400, "некорректный запрос")
 		return
 	}
+	ip := clientIP(r)
 	a.authData.mu.Lock()
-	defer a.authData.mu.Unlock()
-	if time.Now().Before(a.authData.blockedUntil) {
+	blocked := a.ipBlockedLocked(ip)
+	a.authData.mu.Unlock()
+	if blocked {
 		writeError(w, 429, "слишком много попыток, повторите позже")
 		return
 	}
@@ -130,16 +204,22 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 403, "пароль ещё не задан: откройте страницу первоначальной настройки")
 		return
 	}
-	if bcrypt.CompareHashAndPassword(hash, []byte(body.Password)) != nil {
-		a.authData.failures++
-		if a.authData.failures >= 5 {
-			a.authData.blockedUntil = time.Now().Add(time.Minute)
-			a.authData.failures = 0
-		}
+	// Bcrypt runs outside the session mutex: while it hashes, every other
+	// authenticated request would otherwise stall behind auth().
+	if !acquireBcrypt() {
+		writeError(w, 429, "слишком много попыток, повторите позже")
+		return
+	}
+	compareErr := bcrypt.CompareHashAndPassword(hash, []byte(body.Password))
+	releaseBcrypt()
+	a.authData.mu.Lock()
+	defer a.authData.mu.Unlock()
+	if compareErr != nil {
+		a.recordFailureLocked(ip)
 		writeError(w, 401, "неверный пароль")
 		return
 	}
-	a.authData.failures = 0
+	a.clearAttemptsLocked(ip)
 	token, err := randomToken()
 	if err != nil {
 		writeError(w, 500, "ошибка создания сессии")
@@ -195,6 +275,55 @@ func lanAllowed(remote, local string, _ []net.Addr) bool {
 	}
 	return rip.IsPrivate() && lip.IsPrivate()
 }
+// normalizeHostName reduces a Host header value or configured name to a bare
+// lower-case hostname/IP: port and brackets dropped, zone stripped.
+func normalizeHostName(s string) string {
+	s = strings.TrimSpace(strings.ToLower(s))
+	if h, _, err := net.SplitHostPort(s); err == nil {
+		s = h
+	}
+	s = strings.Trim(s, "[]")
+	if i := strings.Index(s, "%"); i >= 0 {
+		s = s[:i]
+	}
+	return strings.TrimSuffix(s, ".")
+}
+
+func hostAllowed(r *http.Request, listen string, extra []string) bool {
+	host := normalizeHostName(r.Host)
+	if host == "" {
+		return false
+	}
+	if net.ParseIP(host) != nil || host == "localhost" {
+		return true
+	}
+	if lh := normalizeHostName(listen); lh != "" && lh != "0.0.0.0" && lh != "::" && host == lh {
+		return true
+	}
+	for _, name := range extra {
+		if host == normalizeHostName(name) {
+			return true
+		}
+	}
+	return false
+}
+
+// hostGuard rejects requests whose Host is neither an IP literal, localhost,
+// the configured listen hostname nor an explicitly allowed name. Without it
+// a DNS-rebinding page (its domain resolving to the router) looks same-origin
+// to every header check and can drive the panel from the victim's browser —
+// including setting the first password on a fresh install.
+func (a *App) hostGuard(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		listen, hosts := a.store.webSurface()
+		if !hostAllowed(r, listen, hosts) {
+			http.Error(w, "Forbidden", http.StatusForbidden)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 func lanOnly(_ string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		local, ok := r.Context().Value(http.LocalAddrContextKey).(net.Addr)
@@ -272,6 +401,17 @@ func (a *App) setupPassword(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 400, "пароли не совпадают")
 		return
 	}
+	// Hash generation is slow; do it before taking the session mutex.
+	if !acquireBcrypt() {
+		writeError(w, 429, "слишком много попыток, повторите позже")
+		return
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(body.Password), 12)
+	releaseBcrypt()
+	if err != nil {
+		writeError(w, 500, "не удалось создать пароль")
+		return
+	}
 	a.authData.mu.Lock()
 	defer a.authData.mu.Unlock()
 	unlock, err := passwordFileLock(a.store.dir)
@@ -285,11 +425,6 @@ func (a *App) setupPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	} else if !os.IsNotExist(err) {
 		writeError(w, 500, "не удалось проверить состояние пароля")
-		return
-	}
-	hash, err := bcrypt.GenerateFromPassword([]byte(body.Password), 12)
-	if err != nil {
-		writeError(w, 500, "не удалось создать пароль")
 		return
 	}
 	// Publish without replacement; unlike Rename, Link cannot overwrite a
@@ -349,20 +484,19 @@ func (a *App) changePassword(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 400, "новые пароли не совпадают")
 		return
 	}
+	ip := clientIP(r)
+	// Snapshot the hash and session under the mutex, then release it: bcrypt
+	// comparison and generation below are far too slow to run while holding
+	// the session lock shared with every authenticated request.
 	a.authData.mu.Lock()
-	defer a.authData.mu.Unlock()
-	unlock, err := passwordFileLock(a.store.dir)
-	if err != nil {
-		writeError(w, 500, "не удалось заблокировать файл пароля")
-		return
-	}
-	defer unlock()
-	if time.Now().Before(a.authData.blockedUntil) {
+	if a.ipBlockedLocked(ip) {
+		a.authData.mu.Unlock()
 		writeError(w, 429, "слишком много попыток, повторите позже")
 		return
 	}
 	oldHash, err := a.currentHash()
 	if err != nil {
+		a.authData.mu.Unlock()
 		writeError(w, 500, "не удалось проверить пароль")
 		return
 	}
@@ -374,25 +508,54 @@ func (a *App) changePassword(w http.ResponseWriter, r *http.Request) {
 		sess, valid = a.authData.sessions[cookie.Value]
 	}
 	if !valid || time.Now().After(sess.expires) || sess.hash != sha256.Sum256(oldHash) {
+		a.authData.mu.Unlock()
 		writeError(w, 401, "сеанс истёк; войдите снова")
 		return
 	}
-	if bcrypt.CompareHashAndPassword(oldHash, []byte(body.Current)) != nil {
-		a.authData.failures++
-		if a.authData.failures >= 5 {
-			a.authData.failures = 0
-			a.authData.blockedUntil = time.Now().Add(time.Minute)
-		}
+	a.authData.mu.Unlock()
+	if !acquireBcrypt() {
+		writeError(w, 429, "слишком много попыток, повторите позже")
+		return
+	}
+	compareErr := bcrypt.CompareHashAndPassword(oldHash, []byte(body.Current))
+	releaseBcrypt()
+	if compareErr != nil {
+		a.authData.mu.Lock()
+		a.recordFailureLocked(ip)
+		a.authData.mu.Unlock()
 		writeError(w, 403, "текущий пароль неверен")
 		return
 	}
-	a.authData.failures = 0
+	if !acquireBcrypt() {
+		writeError(w, 429, "слишком много попыток, повторите позже")
+		return
+	}
 	hash, err := bcrypt.GenerateFromPassword([]byte(body.Password), 12)
+	releaseBcrypt()
 	if err != nil {
 		writeError(w, 500, "не удалось создать пароль")
 		return
 	}
-	// Detect a password reset through SSH during the expensive hash calculation.
+	// Final section under both locks: re-validate the session (it may have
+	// been revoked meanwhile) and detect a password reset through SSH during
+	// the expensive hash calculations.
+	a.authData.mu.Lock()
+	defer a.authData.mu.Unlock()
+	unlock, err := passwordFileLock(a.store.dir)
+	if err != nil {
+		writeError(w, 500, "не удалось заблокировать файл пароля")
+		return
+	}
+	defer unlock()
+	cookie, cookieErr = r.Cookie("octabox_session")
+	sess, valid = session{}, false
+	if cookieErr == nil {
+		sess, valid = a.authData.sessions[cookie.Value]
+	}
+	if !valid || time.Now().After(sess.expires) || sess.hash != sha256.Sum256(oldHash) {
+		writeError(w, 401, "сеанс истёк; войдите снова")
+		return
+	}
 	if now, err := a.currentHash(); err != nil || !bytes.Equal(now, oldHash) {
 		writeError(w, 409, "пароль уже изменён; войдите снова")
 		return
@@ -402,6 +565,7 @@ func (a *App) changePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.authData.sessions = make(map[string]session)
+	a.clearAttemptsLocked(ip)
 	http.SetCookie(w, &http.Cookie{Name: "octabox_session", Path: "/", MaxAge: -1, HttpOnly: true, SameSite: http.SameSiteStrictMode})
 	writeJSON(w, 200, map[string]bool{"ok": true})
 }
