@@ -153,7 +153,7 @@ func interfaceTraffic(name string) (uint64, uint64, bool) {
 func (a *App) inboundStatus(w http.ResponseWriter, r *http.Request) {
 	inboundStatusMu.Lock()
 	defer inboundStatusMu.Unlock()
-	settings, _ := a.store.Snapshot()
+	settings := a.store.settingsSnapshot()
 	running, pid, startedAt, _ := coreRunner.Running()
 	active, _ := coreRunner.activeSnapshot()
 	activeByID := map[string]ManagedInbound{}

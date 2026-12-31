@@ -58,7 +58,7 @@ func (a *App) testStatus(w http.ResponseWriter, _ *http.Request) {
 func (a *App) cachedInboundStatus(w http.ResponseWriter, r *http.Request) {
 	a.inboundCacheMu.Lock()
 	defer a.inboundCacheMu.Unlock()
-	settings, _ := a.store.Snapshot()
+	settings := a.store.settingsSnapshot()
 	running, pid, started, _ := coreRunner.Running()
 	keyJSON, _ := json.Marshal(struct {
 		Inbounds []ManagedInbound

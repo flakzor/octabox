@@ -209,7 +209,7 @@ func (a *App) observeClients(s connectionSnapshot) {
 	var saveErr error
 	if s.Available {
 		types := inputTypes(s)
-		current, _ := a.store.Snapshot()
+		current := a.store.settingsSnapshot()
 		hidden := tunInterfaceClientIDs(current)
 		seen := make(map[string]bool)
 		for _, c := range s.Connections {
@@ -308,7 +308,7 @@ func (a *App) clientList(w http.ResponseWriter, r *http.Request) {
 	errMsg := a.clients.err
 	limit := a.clients.limit
 	a.clients.mu.RUnlock()
-	settings, _ := a.store.Snapshot()
+	settings := a.store.settingsSnapshot()
 	hidden := tunInterfaceClientIDs(settings)
 	inbounds := map[string]ManagedInbound{}
 	for _, v := range effectiveInbounds(settings) {
@@ -372,7 +372,7 @@ func (a *App) updateClient(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 400, "некорректный запрос")
 		return
 	}
-	settings, _ := a.store.Snapshot()
+	settings := a.store.settingsSnapshot()
 	hidden := tunInterfaceClientIDs(settings)
 	err := a.mutateClientRecords(func(records *[]ClientRecord) (bool, error) {
 		if req.Name != nil {

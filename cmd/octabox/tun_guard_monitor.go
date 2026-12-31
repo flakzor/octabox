@@ -311,7 +311,7 @@ func (m *tunMonitor) fastStartupReconcile() {
 	deadline := time.Now().Add(8 * time.Second)
 	for time.Now().Before(deadline) {
 		m.app.settingsMu.Lock()
-		saved, _ := m.app.store.Snapshot()
+		saved := m.app.store.settingsSnapshot()
 		m.mu.Lock()
 		m.reconcileTunJournalLocked(saved)
 		j, err := tunRecoveryRead(m.app.store.dir)
@@ -338,7 +338,7 @@ func (m *tunMonitor) cycle(ctx context.Context) {
 		return
 	}
 	m.app.settingsMu.Lock()
-	saved, _ := m.app.store.Snapshot()
+	saved := m.app.store.settingsSnapshot()
 	ids := make([]string, 0)
 	present := make(map[string]bool)
 	for _, in := range effectiveInbounds(saved) {
