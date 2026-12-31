@@ -26,7 +26,7 @@ import (
 	"time"
 )
 
-var version = "1.1.2"
+var version = "1.2.0"
 
 //go:embed web
 var webFS embed.FS
@@ -135,8 +135,9 @@ func main() {
 	}
 	server := &http.Server{
 		Addr:              addr,
-		Handler:           withBodyDeadlines(lanOnly(*lanInterface, app.routes()), standardBodyDeadlines),
+		Handler:           withBodyDeadlines(lanOnly(*lanInterface, app.hostGuard(app.routes())), standardBodyDeadlines),
 		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       2 * time.Minute,
 	}
 	listener, err := net.Listen("tcp", addr)
 	if err != nil {
@@ -589,6 +590,12 @@ func (a *App) updateSettings(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	hosts, err := normalizeWebAllowedHosts(incoming.WebAllowedHosts)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	incoming.WebAllowedHosts = hosts
 	if incoming.Socks.Port == 0 {
 		incoming.Socks.Port = 1080
 	}
@@ -1003,6 +1010,40 @@ func (a *App) previewProfileLink(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]interface{}{"link": link})
 }
 
+func normalizeWebAllowedHosts(list []string) ([]string, error) {
+	seen := map[string]bool{}
+	var out []string
+	for _, raw := range list {
+		h := normalizeHostName(raw)
+		if h == "" {
+			continue
+		}
+		if net.ParseIP(h) == nil && !validHostName(h) {
+			return nil, fmt.Errorf("некорректное разрешённое имя Host: %q", raw)
+		}
+		if !seen[h] {
+			seen[h] = true
+			out = append(out, h)
+		}
+	}
+	return out, nil
+}
+func validHostName(h string) bool {
+	if len(h) == 0 || len(h) > 253 {
+		return false
+	}
+	for _, label := range strings.Split(h, ".") {
+		if len(label) == 0 || len(label) > 63 {
+			return false
+		}
+		for _, c := range label {
+			if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-' || c == '_') {
+				return false
+			}
+		}
+	}
+	return true
+}
 func validateWebListen(addr string) error {
 	host, port, err := net.SplitHostPort(addr)
 	if err != nil || net.ParseIP(host) == nil {

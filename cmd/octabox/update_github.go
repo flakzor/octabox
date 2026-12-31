@@ -94,11 +94,61 @@ func compareVersions(a, b string) int {
 		return 1
 	case pb.suffix == "":
 		return -1
-	case pa.suffix < pb.suffix:
-		return -1
 	default:
-		return 1
+		return compareVersionSuffix(pa.suffix, pb.suffix)
 	}
+}
+
+// compareVersionSuffix orders pre-release suffixes naturally: digit runs
+// compare by value, so "rc.10" sorts after "rc.2" (a plain string compare
+// would invert them).
+func compareVersionSuffix(a, b string) int {
+	isDigit := func(c byte) bool { return c >= '0' && c <= '9' }
+	ia, ib := 0, 0
+	for ia < len(a) && ib < len(b) {
+		ca, cb := a[ia], b[ib]
+		if isDigit(ca) && isDigit(cb) {
+			ja := ia
+			for ja < len(a) && isDigit(a[ja]) {
+				ja++
+			}
+			jb := ib
+			for jb < len(b) && isDigit(b[jb]) {
+				jb++
+			}
+			na := strings.TrimLeft(a[ia:ja], "0")
+			nb := strings.TrimLeft(b[ib:jb], "0")
+			if len(na) != len(nb) {
+				if len(na) < len(nb) {
+					return -1
+				}
+				return 1
+			}
+			if na != nb {
+				if na < nb {
+					return -1
+				}
+				return 1
+			}
+			ia, ib = ja, jb
+			continue
+		}
+		if ca != cb {
+			if ca < cb {
+				return -1
+			}
+			return 1
+		}
+		ia++
+		ib++
+	}
+	switch {
+	case ia < len(a):
+		return 1
+	case ib < len(b):
+		return -1
+	}
+	return 0
 }
 
 func releaseVersion(rel githubRelease) (string, bool) {

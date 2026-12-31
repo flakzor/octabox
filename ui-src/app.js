@@ -124,6 +124,7 @@ function render(){
   $('certPath').value=s.certificatePath||'';
   $('certificate').value=s.certificate||'';
   $('webListen').value=s.webListen||'';
+  $('webHosts').value=(s.webAllowedHosts||[]).join(', ');
   }
 }
 function refresh(){return stateCoordinator.refresh()}

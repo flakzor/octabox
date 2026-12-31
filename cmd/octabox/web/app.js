@@ -124,6 +124,7 @@ function render(){
   $('certPath').value=s.certificatePath||'';
   $('certificate').value=s.certificate||'';
   $('webListen').value=s.webListen||'';
+  $('webHosts').value=(s.webAllowedHosts||[]).join(', ');
   }
 }
 function refresh(){return stateCoordinator.refresh()}
@@ -653,7 +654,7 @@ async function saveSettings(e){
   const s=structuredClone(getState().settings);
   if(section==='general'){s.autoStart=$('autoStart').checked;s.logLevel=$('logLevel').value;s.logMaxSizeMB=Number($('logMaxSizeMB').value);s.logMaxFiles=Number($('logMaxFiles').value);s.testUrl=$('testUrl').value.trim();s.testUrl2=$('testUrl2').value.trim();s.uiFont=$('uiFont').value}
   if(section==='tls'){s.certificateStore=$('certStore').value;s.certificatePath=$('certPath').value.trim();s.certificate=$('certificate').value.trim()}
-  if(section==='web')s.webListen=$('webListen').value.trim();
+  if(section==='web'){s.webListen=$('webListen').value.trim();s.webAllowedHosts=$('webHosts').value.split(',').map(x=>x.trim()).filter(Boolean)}
   const addressChanged=s.webListen!==getState().settings.webListen;
   if(addressChanged&&!await confirmPanel('Адрес панели изменится сразу после сохранения. Возможно, потребуется открыть новый адрес и заново войти. Проверьте доступность адреса с этого устройства. Продолжить?',{title:'Смена адреса панели',accept:'Сохранить'}))return;
   if(getState().core?.running&&s.logLevel!==getState().settings.logLevel&&!await confirmApply())return;
