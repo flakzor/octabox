@@ -26,11 +26,7 @@ jobs:
           go-version-file: go.mod
       - name: Check web bundle, vet and test
         run: |
-          set +e
-          sh scripts/build-web.sh --check; echo "bundle exit=$?"
-          go vet ./... > /tmp/vet.log 2>&1; echo "vet exit=$?"; cat /tmp/vet.log
-          go test ./... > /tmp/test.log 2>&1; echo "test exit=$?"
-          grep -E "^(--- FAIL|FAIL|ok |panic)" /tmp/test.log | head -30 | while IFS= read -r l; do echo "::error::TEST $l"; done
-          grep -A6 "^--- FAIL" /tmp/test.log | head -80 | while IFS= read -r l; do echo "::error::DETAIL $l"; done
-          grep -E "\.go:[0-9]+:" /tmp/test.log | head -40 | while IFS= read -r l; do echo "::error::LOC $l"; done
-          exit 1
+          set -eu
+          sh scripts/build-web.sh --check
+          go vet ./...
+          go test ./...

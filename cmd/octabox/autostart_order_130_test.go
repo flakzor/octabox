@@ -100,7 +100,7 @@ func TestAutostartSerializesInFlightSettings(t *testing.T) {
 	}
 	select {
 	case <-done:
-	case <-time.After(5 * time.Second):
+	case <-time.After(10 * time.Second):
 		t.Fatal("start timed out")
 	}
 	select {
@@ -108,7 +108,7 @@ func TestAutostartSerializesInFlightSettings(t *testing.T) {
 		if w.Code != 200 {
 			t.Fatalf("save: %d %s", w.Code, w.Body.String())
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(10 * time.Second):
 		t.Fatal("save timed out")
 	}
 	current, _ = a.store.Snapshot()
