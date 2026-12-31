@@ -26,7 +26,7 @@ import (
 	"time"
 )
 
-var version = "1.2.0"
+var version = "1.2.1"
 
 //go:embed web
 var webFS embed.FS
@@ -333,6 +333,7 @@ func (a *App) state(w http.ResponseWriter, r *http.Request) {
 			"path":      settings.CorePath,
 		},
 		"tunAvailable": tunErr == nil,
+		"system":       readSystemInfo(),
 		"now":          time.Now(),
 	})
 }
