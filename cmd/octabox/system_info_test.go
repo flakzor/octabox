@@ -1,6 +1,22 @@
 package main
 
-import "testing"
+import (
+	"net/http"
+	"net/http/httptest"
+	"testing"
+)
+
+func TestSystemInfoEndpoint(t *testing.T) {
+	w := httptest.NewRecorder()
+	r := httptest.NewRequest("GET", "/api/system", nil)
+	(&App{}).systemInfo(w, r)
+	if w.Code != http.StatusOK {
+		t.Fatalf("status %d", w.Code)
+	}
+	if w.Body.Len() == 0 {
+		t.Fatal("empty body")
+	}
+}
 
 func TestParseMeminfo(t *testing.T) {
 	sample := "MemTotal:       16384000 kB\nMemFree:         1024000 kB\nMemAvailable:    8192000 kB\nBuffers:           512000 kB\nCached:          2048000 kB\n"
