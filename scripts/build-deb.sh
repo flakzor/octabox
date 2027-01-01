@@ -2,7 +2,7 @@
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 sh "$ROOT/scripts/build-web.sh"
-VERSION=${VERSION:-1.2.8}
+VERSION=${VERSION:-1.2.9}
 GO=${GO:-go}
 CORE=${CORE:-$ROOT/build/sing-box-ubuntu-amd64}
 OUT=${OUT:-$ROOT/dist}
