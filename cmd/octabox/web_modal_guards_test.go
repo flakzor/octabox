@@ -88,7 +88,7 @@ func TestWebModalAndSortGuards106(t *testing.T) {
 		"dataset.sortTabIndex",
 		"!document.hidden&&$('settingsDialog').open",
 	} {
-		if !strings.Contains(string(bundle), want) {
+		if !strings.Contains(compactGuardSource(string(bundle)), compactGuardSource(want)) {
 			t.Fatalf("app.js missing %q", want)
 		}
 	}

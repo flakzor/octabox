@@ -6,6 +6,14 @@ import (
 	"testing"
 )
 
+// compactGuardSource strips whitespace and unifies quotes so the wiring
+// guards below (and in web_modal_guards_test.go) verify that code is
+// present, not how Prettier happened to space it. Applied to both the
+// haystack and the needle, so string contents stay comparable.
+func compactGuardSource(s string) string {
+	return strings.NewReplacer(" ", "", "\t", "", "\n", "", "\r", "", "\"", "'").Replace(s)
+}
+
 // The "Маршруты" sort button on the status page must be wired into the
 // generic panel-display ordering: the button handler, the row identity,
 // and the saved routeOrder applied by the monitor renderer.
@@ -31,7 +39,7 @@ func TestSortRoutesButtonWiredToPanelDisplay(t *testing.T) {
 		"sort-chosen',!!sort",
 		"sort-dragging',!!sort",
 	} {
-		if !strings.Contains(tail, want) {
+		if !strings.Contains(compactGuardSource(tail), compactGuardSource(want)) {
 			t.Errorf("app-tail.js: panel display ordering is missing %q", want)
 		}
 	}
@@ -41,7 +49,7 @@ func TestSortRoutesButtonWiredToPanelDisplay(t *testing.T) {
 		"applyPanelOrder('routes')",
 		`data-route-id="${esc(v.id)}"`,
 	} {
-		if !strings.Contains(monitor, want) {
+		if !strings.Contains(compactGuardSource(monitor), compactGuardSource(want)) {
 			t.Errorf("monitor.js: route rendering is missing %q", want)
 		}
 	}

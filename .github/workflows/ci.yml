@@ -24,6 +24,10 @@ jobs:
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
           go-version-file: go.mod
+      - name: Check JS formatting
+        run: |
+          npm ci --ignore-scripts
+          npm run format:check
       - name: Check web bundle, vet and test
         run: |
           set -eu

@@ -14,6 +14,11 @@ TestWebBundleMatchesSources` detect an out-of-date bundle. IPK and DEB scripts
 regenerate it automatically; for direct `go build`, run `sh build-web.sh`
 first. No Node/npm is required for the build.
 
+JavaScript sources are formatted with Prettier (pinned in the root
+`package.json`, style in `.prettierrc.json`): run `npm ci && npm run format`
+after editing `ui-src/` or `cmd/octabox/web/theme.js`, before committing.
+CI fails unformatted sources; CSS/HTML are intentionally not formatted.
+
 Предпросмотр итогового config.json очищается при переходе к авторизации; ответы предыдущего сеанса игнорируются. Черновики настроек при этом не очищаются.
 
 Вход и выход ограничены одним незавершённым запросом каждого типа в текущей вкладке. Ошибка связи при выходе явно сообщается; серверный результат при разрыве связи может быть неизвестен.

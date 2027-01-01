@@ -8,3 +8,5 @@
 *.tar.gz
 packaging/data/opt/libexec/octabox/sing-box-extended
 .DS_Store
+
+node_modules/
