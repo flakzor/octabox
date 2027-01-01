@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Octabox</title>
-<link rel="icon" type="image/svg+xml" href="/favicon.svg?v=1.2.9">
-<script src="/theme.js?v=1.2.9"></script>
-<link rel="stylesheet" href="/style.css?v=1.2.9">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg?v=1.2.10">
+<script src="/theme.js?v=1.2.10"></script>
+<link rel="stylesheet" href="/style.css?v=1.2.10">
 </head>
 <body>
 <div id="login" class="login hidden">
@@ -280,7 +280,7 @@
   <label>Сервер проверки<select id="speedServer"><option value="libre-ams">LibreSpeed — Амстердам</option><option value="libre-lon">LibreSpeed — Лондон</option><option value="libre-fra">LibreSpeed — Франкфурт</option><option value="libre-prg">LibreSpeed — Прага</option><option value="libre-beg">LibreSpeed — Белград</option><option value="truefilesize">TrueFileSize</option></select></label>
   <label>Количество потоков<select id="speedStreams"><option value="1">1 поток</option><option value="5" selected>5 потоков</option><option value="10">10 потоков</option></select></label>
   <label>Лимит данных<select id="speedLimit"><option value="100000000">100 МБ</option><option value="300000000" selected>300 МБ</option><option value="500000000">500 МБ</option></select></label>
-  <p class="hint">Загрузка через временное ядро и выбранный выход к выбранному серверу. Скачается не больше выбранного лимита или в течение 30 секунд — что наступит раньше; служебный трафик увеличит расход. Проверка создаёт нагрузку на роутер и сеть, результат приблизительный. Пиковая скорость — максимум за полные интервалы по 1 секунде; последний неполный интервал не учитывается. UDP и входы не проверяются.</p>
+  <p class="hint">Загрузка временным ядром по выбранному выходу: лимит или 30 с, служебный трафик сверх. Оценка примерная, грузит роутер и сеть. Пик — по полным секундам.</p>
   <p id="speedSummary"></p><p id="speedMetrics" class="test-metrics"></p>
   <div class="row"><button type="button" id="speedStart">Начать</button><button type="button" id="speedClose" class="ghost">Закрыть</button></div>
  </div>
@@ -344,6 +344,6 @@
  </div>
 </dialog>
 <div id="toast" class="toast hidden" role="status" aria-live="polite" aria-atomic="true"></div>
-<script src="/app.js?v=1.2.9"></script>
+<script src="/app.js?v=1.2.10"></script>
 </body>
 </html>
