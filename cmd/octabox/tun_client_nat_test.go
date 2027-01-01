@@ -297,7 +297,18 @@ func waitFor(t *testing.T, timeout time.Duration, what string, cond func() bool)
 	t.Fatalf("timeout waiting for %s", what)
 }
 
+// fastClientNATTicks shrinks the monitor's safety-net interval so restore
+// waits in these tests stay in the millisecond range; production uses the
+// 10s default (the netfilter.d hook covers NDMS rewrites instantly).
+func fastClientNATTicks(t *testing.T) {
+	t.Helper()
+	old := clientNATInterval
+	clientNATInterval = 100 * time.Millisecond
+	t.Cleanup(func() { clientNATInterval = old })
+}
+
 func TestClientNATLifecycle(t *testing.T) {
+	fastClientNATTicks(t)
 	_, logFile := installFakeNAT(t)
 	useTempHookDir(t)
 	old := distribution
@@ -443,6 +454,7 @@ func TestClientNATWatcherIdentity(t *testing.T) {
 // chain disappears while the core keeps running, and the monitor repairs it
 // without touching conntrack or restarting anything.
 func TestClientNATReconcileRestores(t *testing.T) {
+	fastClientNATTicks(t)
 	installFakeNAT(t)
 	useTempHookDir(t)
 	var logBuf bytes.Buffer
@@ -520,6 +532,7 @@ func TestClientNATReconcileRestores(t *testing.T) {
 // TestClientNATReconcileRefusesForeign: a chain holding rules this application
 // did not install is left untouched, even when its own rules are damaged.
 func TestClientNATReconcileRefusesForeign(t *testing.T) {
+	fastClientNATTicks(t)
 	installFakeNAT(t)
 	useTempHookDir(t)
 	old := distribution

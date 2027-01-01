@@ -403,12 +403,19 @@ type clientNATLease struct {
 	monOn   bool
 }
 
+// clientNATInterval is the safety-net cadence of monitorClientNAT. The
+// netfilter.d hook already repairs the chain inside the very NDMS rewrite
+// that removed it, so this loop only has to catch damage the hook cannot
+// see; 10s keeps iptables exec pressure negligible on weak routers
+// (6 passes/min instead of 60). Tests shorten it via fastClientNATTicks.
+var clientNATInterval = 10 * time.Second
+
 // monitorClientNAT keeps the chain, its rules and the jump in place while the
 // core lives. It exits without cleanup when the core identity disappears; the
 // independent watcher or the process waiter owns removal.
 func monitorClientNAT(chain string, ifaces []string, corePID int, coreStart string, stop <-chan struct{}, done chan<- struct{}, status func(string)) {
 	defer close(done)
-	ticker := time.NewTicker(time.Second)
+	ticker := time.NewTicker(clientNATInterval)
 	defer ticker.Stop()
 	last := ""
 	restored := 0
@@ -416,7 +423,7 @@ func monitorClientNAT(chain string, ifaces []string, corePID int, coreStart stri
 	var recent []time.Time
 	fighting := false
 	lastSnapshotLog := time.Time{}
-	hookTicks := 0
+	var lastHookCheck time.Time
 	for {
 		select {
 		case <-stop:
@@ -458,9 +465,11 @@ func monitorClientNAT(chain string, ifaces []string, corePID int, coreStart stri
 				recent = recent[len(recent)-8:]
 			}
 		}
-		hookTicks++
-		if hookTicks >= 30 {
-			hookTicks = 0
+		// Re-check the hook on a wall-clock cadence, not per tick: the
+		// tick is now 10s, and a deleted hook should still be restored
+		// within about half a minute.
+		if lastHookCheck.IsZero() || time.Since(lastHookCheck) >= 30*time.Second {
+			lastHookCheck = time.Now()
 			if _, serr := os.Stat(clientNATHookPath()); os.IsNotExist(serr) {
 				if herr := installClientNATHook(chain, ifaces); herr != nil {
 					log.Printf("TUN client NAT: хук netfilter.d не установлен: %v", herr)
