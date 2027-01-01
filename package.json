@@ -1,0 +1,12 @@
+{
+  "name": "octabox-panel-ui",
+  "private": true,
+  "description": "UI tooling only (Prettier); the shipped panel is a Go binary with embedded assets.",
+  "scripts": {
+    "format": "prettier --write \"ui-src/*.js\" \"cmd/octabox/web/theme.js\"",
+    "format:check": "prettier --check \"ui-src/*.js\" \"cmd/octabox/web/theme.js\""
+  },
+  "devDependencies": {
+    "prettier": "3.10.3"
+  }
+}
