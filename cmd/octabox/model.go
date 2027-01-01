@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -296,6 +297,7 @@ type Settings struct {
 	Inbounds         []ManagedInbound `json:"inbounds"`
 	WebListen        string           `json:"webListen"`
 	WebAllowedHosts  []string         `json:"webAllowedHosts,omitempty"`
+	WebAllowedSubnets []string        `json:"webAllowedSubnets,omitempty"`
 	WebToken         string           `json:"webToken,omitempty"`
 	AutoStart        bool             `json:"autoStart"`
 	LogLevel         string           `json:"logLevel"`
@@ -566,6 +568,21 @@ func (s *Store) webSurface() (string, []string) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.Settings.WebListen, append([]string(nil), s.Settings.WebAllowedHosts...)
+}
+
+// webAllowedSubnets returns the parsed CIDRs whose sources may reach the
+// panel in addition to the LAN-interface/private rules. Invalid entries
+// are rejected on settings save; here they are skipped defensively.
+func (s *Store) webAllowedSubnets() []*net.IPNet {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	var out []*net.IPNet
+	for _, raw := range s.Settings.WebAllowedSubnets {
+		if _, n, err := net.ParseCIDR(strings.TrimSpace(raw)); err == nil {
+			out = append(out, n)
+		}
+	}
+	return out
 }
 func (s *Store) Snapshot() (Settings, []Profile) {
 	s.mu.RLock()

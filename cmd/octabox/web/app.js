@@ -438,6 +438,7 @@ function render() {
     $('certificate').value = s.certificate || '';
     $('webListen').value = s.webListen || '';
     $('webHosts').value = (s.webAllowedHosts || []).join(', ');
+    $('webSubnets').value = (s.webAllowedSubnets || []).join(', ');
   }
 }
 function refresh() {
@@ -3846,6 +3847,10 @@ function createSettingsUI({
         s.webListen = $('webListen').value.trim();
         s.webAllowedHosts = $('webHosts')
           .value.split(',')
+          .map((x) => x.trim())
+          .filter(Boolean);
+        s.webAllowedSubnets = $('webSubnets')
+          .value.split(/[\s,]+/)
           .map((x) => x.trim())
           .filter(Boolean);
       }

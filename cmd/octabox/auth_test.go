@@ -33,7 +33,7 @@ func TestLANPolicy(t *testing.T) {
 		{"10.0.0.2:3000", "127.0.0.1:9090", false},
 		{"bad", "127.0.0.1:9090", false},
 	} {
-		if got := lanAllowed(v.remote, v.local, nil); got != v.ok {
+		if got := lanAllowed(v.remote, v.local, nil, nil); got != v.ok {
 			t.Errorf("%s -> %s got %v", v.remote, v.local, got)
 		}
 	}
@@ -84,8 +84,43 @@ func TestPasswordSessionsAndRevocation(t *testing.T) {
 		}
 	}
 }
+func TestLANPolicyInterfaceAndSubnets(t *testing.T) {
+	ifaceIPs := []net.IP{net.ParseIP("192.168.1.1")}
+	_, vpn, _ := net.ParseCIDR("10.64.0.0/16")
+	subnets := []*net.IPNet{vpn}
+	for _, v := range []struct {
+		remote, local string
+		iface         []net.IP
+		subs          []*net.IPNet
+		ok            bool
+	}{
+		// LAN client to the interface address: allowed.
+		{"192.168.1.10:3000", "192.168.1.1:9090", ifaceIPs, nil, true},
+		// RFC1918 neighbour on the provider side: destination is the WAN
+		// address, not the LAN interface — denied in interface mode.
+		{"10.5.0.9:3000", "10.5.0.1:9090", ifaceIPs, nil, false},
+		// Configured VPN subnet reaches the panel on any destination.
+		{"10.64.3.4:3000", "10.5.0.1:9090", ifaceIPs, subnets, true},
+		// Public source never passes interface mode.
+		{"8.8.8.8:3000", "192.168.1.1:9090", ifaceIPs, subnets, false},
+		// Compatibility fallback without interface: both-private rule.
+		{"10.64.3.4:3000", "192.168.1.1:9090", nil, nil, true},
+		{"10.5.0.9:3000", "10.5.0.1:9090", nil, nil, true},
+	} {
+		if got := lanAllowed(v.remote, v.local, v.iface, v.subs); got != v.ok {
+			t.Errorf("%s -> %s (iface=%v subs=%v) got %v, want %v", v.remote, v.local, v.iface != nil, v.subs != nil, got, v.ok)
+		}
+	}
+	if out, err := normalizeWebAllowedSubnets([]string{"10.64.0.1/16", " 10.64.0.0/16 ", "192.168.1.0/24"}); err != nil || len(out) != 2 || out[0] != "10.64.0.0/16" {
+		t.Fatalf("normalize subnets: %v %v", out, err)
+	}
+	if _, err := normalizeWebAllowedSubnets([]string{"10.64.0.0/33"}); err == nil {
+		t.Fatal("invalid CIDR accepted")
+	}
+}
 func TestLANHandlerDeniesForwardedHeaders(t *testing.T) {
-	h := lanOnly("no-such-interface", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(204) }))
+	a := &App{store: NewStore(t.TempDir())}
+	h := a.lanOnly("no-such-interface", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(204) }))
 	r := httptest.NewRequest("GET", "/", nil)
 	r.RemoteAddr = "8.8.8.8:45"
 	r.Header.Set("X-Forwarded-For", "127.0.0.1")

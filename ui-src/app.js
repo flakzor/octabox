@@ -438,6 +438,7 @@ function render() {
     $('certificate').value = s.certificate || '';
     $('webListen').value = s.webListen || '';
     $('webHosts').value = (s.webAllowedHosts || []).join(', ');
+    $('webSubnets').value = (s.webAllowedSubnets || []).join(', ');
   }
 }
 function refresh() {

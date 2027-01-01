@@ -5,14 +5,16 @@
 ## Первая установка
 
 ```sh
-curl -fsSL https://github.com/flakzor/octabox/releases/download/v1.2.7/octabox_1.2.7_amd64.deb -o /tmp/octabox_1.2.7_amd64.deb
-sudo dpkg -i /tmp/octabox_1.2.7_amd64.deb
+curl -fsSL https://github.com/flakzor/octabox/releases/download/v1.2.8/octabox_1.2.8_amd64.deb -o /tmp/octabox_1.2.8_amd64.deb
+sudo dpkg -i /tmp/octabox_1.2.8_amd64.deb
 sudo systemctl status octabox --no-pager
 ```
 
 По умолчанию панель слушает HTTP на `0.0.0.0:9090`, а SOCKS5 — на `127.0.0.1:1080` (исходящий профиль `direct`).
 
 > **Важно:** первый посетитель может задать пароль. До установки закройте TCP 9090 на недоверенных интерфейсах и сразу откройте `http://<ip-сервера>:9090/` в доверенной сети.
+
+Доступ к панели разрешён из частных (RFC1918/ULA) адресов, а также из подсетей, перечисленных в настройках панели («Разрешённые подсети», CIDR, например `10.64.0.0/16` для VPN). На Keenetic init-скрипт дополнительно привязывает доступ к локальному интерфейсу из файла `lan-interface`: запросы, адресованные не на LAN-интерфейс, отклоняются, если их источник не входит в разрешённые подсети. На Ubuntu привязку к интерфейсу можно включить флагом `-lan-interface <имя>` (например, `-lan-interface eth0`) или слушать конкретный LAN-адрес через «Адрес панели».
 
 Пути на Ubuntu:
 - настройки, профили и пароль: `/etc/octabox/`

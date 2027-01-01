@@ -107,6 +107,7 @@ func (a *App) restoreBackup(w http.ResponseWriter, r *http.Request) {
 	next.CorePidFile = current.CorePidFile
 	next.WebListen = current.WebListen
 	next.WebAllowedHosts = current.WebAllowedHosts
+	next.WebAllowedSubnets = current.WebAllowedSubnets
 	next.WebToken = ""
 	if _, _, err := logParameters(next); err != nil {
 		writeError(w, 400, err.Error())
