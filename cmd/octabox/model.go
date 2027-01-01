@@ -572,6 +572,21 @@ func (s *Store) Snapshot() (Settings, []Profile) {
 	defer s.mu.RUnlock()
 	return cloneJSON(s.Settings), cloneJSON(s.Profiles)
 }
+
+// settingsSnapshot clones only Settings. Profiles are usually the expensive
+// part, and several polled handlers discard them anyway.
+func (s *Store) settingsSnapshot() Settings {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return cloneJSON(s.Settings)
+}
+
+// profilesSnapshot clones only Profiles.
+func (s *Store) profilesSnapshot() []Profile {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return cloneJSON(s.Profiles)
+}
 func (s *Store) UpdateSettings(fn func(*Settings)) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

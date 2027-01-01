@@ -35,6 +35,27 @@ func TestTunPortMustBelongToProcess(t *testing.T) {
 		t.Fatal("accepted unowned listener")
 	}
 }
+func TestParseFirewallDump(t *testing.T) {
+	dump := "-P INPUT ACCEPT\n-P FORWARD ACCEPT\n-N OCTABOX_TUN_INPUT\n-A INPUT -j OCTABOX_TUN_INPUT\n-A OCTABOX_TUN_INPUT -i tun0 -s 172.31.255.2/32 -d 172.31.255.1/32 -p tcp -m tcp --dport 12345 -j ACCEPT\n-A INPUT -p tcp -m tcp --dport 22 -j ACCEPT\n"
+	exists, jump, rules := parseFirewallDump(dump)
+	if !exists {
+		t.Fatal("chain not detected")
+	}
+	if !jump {
+		t.Fatal("INPUT jump not detected")
+	}
+	key := tunFirewallRuleKey(tunFirewallTarget{name: "tun0", ip: "172.31.255.1", peer: "172.31.255.2", port: 12345})
+	if !rules[key] {
+		t.Fatalf("rule %q missing from %v", key, rules)
+	}
+	if len(rules) != 1 {
+		t.Fatalf("unexpected rules %v", rules)
+	}
+	exists, jump, rules = parseFirewallDump("")
+	if exists || jump || len(rules) != 0 {
+		t.Fatal("empty dump reported state")
+	}
+}
 func TestFirewallAutomaticForKeeneticSystemMixed(t *testing.T) {
 	old := distribution
 	defer func() { distribution = old }()

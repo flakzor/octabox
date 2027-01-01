@@ -290,7 +290,7 @@ func (a *App) geoSchedule(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-timer.C:
-			settings, _ := a.store.Snapshot()
+			settings := a.store.settingsSnapshot()
 			if a.geo.due(time.Now(), !settings.PanelDisplay.GeoAutoDisabled) {
 				a.geo.start(ctx)
 			}
@@ -304,7 +304,7 @@ func (a *App) geoStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v := a.geo.status()
-	s, _ := a.store.Snapshot()
+	s := a.store.settingsSnapshot()
 	v["autoUpdate"] = !s.PanelDisplay.GeoAutoDisabled
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, 200, v)

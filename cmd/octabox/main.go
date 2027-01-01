@@ -26,7 +26,7 @@ import (
 	"time"
 )
 
-var version = "1.2.4"
+var version = "1.2.5"
 
 //go:embed web
 var webFS embed.FS
@@ -587,7 +587,7 @@ func (a *App) updateSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	a.settingsMu.Lock()
 	defer a.settingsMu.Unlock()
-	previous, _ := a.store.Snapshot()
+	previous := a.store.settingsSnapshot()
 	// Subscriptions are managed by dedicated endpoints, never overwritten by a stale settings form.
 	incoming.Subscriptions = previous.Subscriptions
 	incoming.PanelDisplay = previous.PanelDisplay
@@ -696,7 +696,7 @@ func (a *App) updateSettings(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 400, err.Error())
 		return
 	}
-	_, groupProfiles := a.store.Snapshot()
+	groupProfiles := a.store.profilesSnapshot()
 	if err := validateOutboundMonitoring(incoming, groupProfiles); err != nil {
 		writeError(w, 400, err.Error())
 		return
@@ -720,7 +720,7 @@ func (a *App) updateSettings(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if active {
-			_, profiles := a.store.Snapshot()
+			profiles := a.store.profilesSnapshot()
 			if _, err := buildConfig(incoming, profiles); err != nil {
 				writeError(w, http.StatusBadRequest, err.Error())
 				return
@@ -744,7 +744,7 @@ func (a *App) updateSettings(w http.ResponseWriter, r *http.Request) {
 	wasRunning, _, _, _ := coreRunner.Running()
 	apply := r.URL.Query().Get("apply") == "1" || (wasRunning && incoming.LogLevel != previous.LogLevel)
 	activeSettings, activeProfiles := coreRunner.activeSnapshot()
-	_, profiles := a.store.Snapshot()
+	profiles := a.store.profilesSnapshot()
 	restarted := false
 	if apply {
 		if wasRunning {
@@ -938,7 +938,7 @@ func (a *App) logs(w http.ResponseWriter, r *http.Request) {
 			lines = n
 		}
 	}
-	settings, _ := a.store.Snapshot()
+	settings := a.store.settingsSnapshot()
 	text, err := tailFile(settings.LogFile, lines)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
@@ -959,7 +959,7 @@ func (a *App) clearLogs(w http.ResponseWriter, r *http.Request) {
 	defer a.settingsMu.Unlock()
 	manager := a.logger
 	if manager == nil {
-		settings, _ := a.store.Snapshot()
+		settings := a.store.settingsSnapshot()
 		manager = newLogManager(settings)
 	}
 	if err := manager.Clear(); err != nil {

@@ -81,7 +81,7 @@ type groupRuntimeStatus struct {
 
 func (a *App) groupStatus(w http.ResponseWriter, req *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	saved, _ := a.store.Snapshot()
+	saved := a.store.settingsSnapshot()
 	result := map[string]groupRuntimeStatus{}
 	for _, g := range saved.Groups {
 		result[g.ID] = groupRuntimeStatus{State: "unavailable"}

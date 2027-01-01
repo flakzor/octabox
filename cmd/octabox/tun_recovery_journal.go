@@ -293,7 +293,7 @@ func (m *tunMonitor) reconcileTunJournalLocked(saved Settings) {
 		log.Printf("TUN recovery journal: %v", e)
 		return
 	}
-	_, profiles := m.app.store.Snapshot()
+	profiles := m.app.store.profilesSnapshot()
 	for _, r := range j.Records {
 		var in ManagedInbound
 		active := false

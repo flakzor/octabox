@@ -150,22 +150,83 @@ func clearTunFirewall() error {
 	}
 	return fw("-X", tunFirewallChain)
 }
+func tunFirewallRuleKey(t tunFirewallTarget) string {
+	return t.name + "|" + t.peer + "/32|" + t.ip + "/32|" + strconv.Itoa(t.port)
+}
+func firewallRuleKey(fields []string) (string, bool) {
+	var iface, src, dst, port string
+	for i := 0; i+1 < len(fields); i++ {
+		switch fields[i] {
+		case "-i":
+			iface = fields[i+1]
+		case "-s":
+			src = fields[i+1]
+		case "-d":
+			dst = fields[i+1]
+		case "--dport":
+			port = fields[i+1]
+		}
+	}
+	if iface == "" || src == "" || dst == "" || port == "" {
+		return "", false
+	}
+	return iface + "|" + src + "|" + dst + "|" + port, true
+}
+func hasJumpTarget(fields []string, chain string) bool {
+	for i := 0; i+1 < len(fields); i++ {
+		if fields[i] == "-j" && fields[i+1] == chain {
+			return true
+		}
+	}
+	return false
+}
+
+// parseFirewallDump reads one `iptables -S` dump: our chain's existence, the
+// INPUT jump to it, and the rule keys already present in the chain.
+func parseFirewallDump(out string) (chainExists, inputJump bool, rules map[string]bool) {
+	rules = map[string]bool{}
+	for _, line := range strings.Split(out, "\n") {
+		f := strings.Fields(line)
+		if len(f) < 2 {
+			continue
+		}
+		switch {
+		case f[0] == "-N" && f[1] == tunFirewallChain:
+			chainExists = true
+		case f[0] == "-A" && len(f) >= 3 && f[1] == "INPUT" && hasJumpTarget(f, tunFirewallChain):
+			inputJump = true
+		case f[0] == "-A" && len(f) >= 3 && f[1] == tunFirewallChain:
+			if key, ok := firewallRuleKey(f); ok {
+				rules[key] = true
+			}
+		}
+	}
+	return
+}
 func installTunFirewall(targets []tunFirewallTarget) error {
-	if fw("-L", tunFirewallChain, "-n") != nil {
+	// One dump per pass instead of a probe process per rule: steady state
+	// costs a single iptables invocation.
+	out, err := firewallCapture("-t", "filter", "-S")
+	if err != nil {
+		return err
+	}
+	chainExists, inputJump, existing := parseFirewallDump(out)
+	if !chainExists {
 		if err := fw("-N", tunFirewallChain); err != nil {
 			return err
 		}
 	}
-	// Each desired rule is checked independently; avoid disturbing live flows.
+	// Missing rules are added independently; live flows stay undisturbed.
 	for _, t := range targets {
+		if existing[tunFirewallRuleKey(t)] {
+			continue
+		}
 		args := []string{"-i", t.name, "-s", t.peer + "/32", "-d", t.ip + "/32", "-p", "tcp", "--dport", strconv.Itoa(t.port), "-j", "ACCEPT"}
-		if fw(append([]string{"-C", tunFirewallChain}, args...)...) != nil {
-			if err := fw(append([]string{"-A", tunFirewallChain}, args...)...); err != nil {
-				return err
-			}
+		if err := fw(append([]string{"-A", tunFirewallChain}, args...)...); err != nil {
+			return err
 		}
 	}
-	if fw("-C", "INPUT", "-j", tunFirewallChain) != nil {
+	if !inputJump {
 		if err := fw("-I", "INPUT", "1", "-j", tunFirewallChain); err != nil {
 			return err
 		}
@@ -183,7 +244,9 @@ func monitorTunFirewall(settings Settings, pid int, stop <-chan struct{}, done c
 	if err := clearTunFirewall(); err != nil {
 		log.Printf("TUN firewall initial cleanup: %v", err)
 	}
-	ticker := time.NewTicker(3 * time.Second)
+	// 10s cadence with a single dump per pass keeps fork/exec pressure on
+	// weak routers negligible; the first pass runs immediately above.
+	ticker := time.NewTicker(10 * time.Second)
 	defer ticker.Stop()
 	last := ""
 	lastTargets := ""

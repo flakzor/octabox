@@ -147,7 +147,7 @@ func (a *App) readConnectionSnapshot(ctx context.Context) connectionSnapshot {
 	}
 	labels := map[string]string{}
 	if a.clients != nil && a.store != nil {
-		saved, _ := a.store.Snapshot()
+		saved := a.store.settingsSnapshot()
 		for _, v := range saved.PanelDisplay.Clients {
 			if v.Name != "" {
 				labels[v.ID] = v.Name
