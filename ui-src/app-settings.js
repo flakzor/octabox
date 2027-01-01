@@ -53,6 +53,10 @@ function createSettingsUI({
           .value.split(',')
           .map((x) => x.trim())
           .filter(Boolean);
+        s.webAllowedSubnets = $('webSubnets')
+          .value.split(/[\s,]+/)
+          .map((x) => x.trim())
+          .filter(Boolean);
       }
       const addressChanged = s.webListen !== getState().settings.webListen;
       if (

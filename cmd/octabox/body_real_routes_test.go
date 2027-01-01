@@ -13,7 +13,7 @@ import (
 
 func TestBodyDeadlineActualRoutes(t *testing.T) {
 	a := &App{store: NewStore(t.TempDir())}
-	h := withBodyDeadlines(lanOnly("", a.routes()), bodyDeadlinePolicy{120 * time.Millisecond, time.Second, 180 * time.Millisecond, time.Second})
+	h := withBodyDeadlines(a.lanOnly("", a.routes()), bodyDeadlinePolicy{120 * time.Millisecond, time.Second, 180 * time.Millisecond, time.Second})
 	srv := httptest.NewUnstartedServer(h)
 	srv.Config.ReadHeaderTimeout = time.Second
 	srv.Start()

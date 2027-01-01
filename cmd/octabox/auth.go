@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"log"
 	"mime"
 	"net"
 	"net/http"
@@ -253,10 +254,18 @@ func (a *App) logout(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]interface{}{"ok": true})
 }
 
-// Only direct connections between loopback endpoints or between RFC1918 / ULA
-// addresses are allowed. Forwarded headers are deliberately ignored. This is
-// not an interface/firewall check: private addresses can also exist on WAN.
-func lanAllowed(remote, local string, _ []net.Addr) bool {
+// lanAllowed decides whether a direct connection may reach the panel.
+// Forwarded headers are deliberately ignored. Allowed, in order:
+// loopback-to-loopback; a source inside an operator-configured subnet
+// (e.g. a work VPN range — added explicitly in settings); a private
+// source whose destination address belongs to the configured LAN
+// interface (ifaceIPs non-empty: the strict mode the Keenetic init
+// script enables via -lan-interface); and, as the compatibility
+// fallback when no interface is configured, the historical rule
+// "both endpoints private". Note net.IP.IsPrivate excludes the CGNAT
+// shared space (100.64/10), but an ISP handing the router an RFC1918
+// WAN address would still pass the fallback — hence the interface mode.
+func lanAllowed(remote, local string, ifaceIPs []net.IP, subnets []*net.IPNet) bool {
 	rh, _, err := net.SplitHostPort(remote)
 	if err != nil {
 		return false
@@ -273,7 +282,45 @@ func lanAllowed(remote, local string, _ []net.Addr) bool {
 	if rip.IsLoopback() && lip.IsLoopback() {
 		return true
 	}
+	for _, n := range subnets {
+		if n.Contains(rip) {
+			return true
+		}
+		if rip4 := rip.To4(); rip4 != nil && n.Contains(rip4) {
+			return true
+		}
+	}
+	if len(ifaceIPs) > 0 {
+		for _, ip := range ifaceIPs {
+			if ip.Equal(lip) {
+				return rip.IsPrivate()
+			}
+		}
+		return false
+	}
 	return rip.IsPrivate() && lip.IsPrivate()
+}
+
+// interfaceIPs resolves the current addresses of a named interface.
+func interfaceIPs(name string) []net.IP {
+	ifc, err := net.InterfaceByName(name)
+	if err != nil {
+		return nil
+	}
+	addrs, err := ifc.Addrs()
+	if err != nil {
+		return nil
+	}
+	var out []net.IP
+	for _, a := range addrs {
+		switch v := a.(type) {
+		case *net.IPNet:
+			out = append(out, v.IP)
+		case *net.IPAddr:
+			out = append(out, v.IP)
+		}
+	}
+	return out
 }
 // normalizeHostName reduces a Host header value or configured name to a bare
 // lower-case hostname/IP: port and brackets dropped, zone stripped.
@@ -324,10 +371,21 @@ func (a *App) hostGuard(next http.Handler) http.Handler {
 	})
 }
 
-func lanOnly(_ string, next http.Handler) http.Handler {
+func (a *App) lanOnly(iface string, next http.Handler) http.Handler {
+	if iface != "" && len(interfaceIPs(iface)) == 0 {
+		log.Printf("LAN-интерфейс %s не найден: панель доступна по правилам частных адресов и разрешённых подсетей", iface)
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		local, ok := r.Context().Value(http.LocalAddrContextKey).(net.Addr)
-		if !ok || !lanAllowed(r.RemoteAddr, local.String(), nil) {
+		var ifaceIPs []net.IP
+		if iface != "" {
+			ifaceIPs = interfaceIPs(iface)
+		}
+		var subnets []*net.IPNet
+		if a.store != nil {
+			subnets = a.store.webAllowedSubnets()
+		}
+		if !ok || !lanAllowed(r.RemoteAddr, local.String(), ifaceIPs, subnets) {
 			http.Error(w, "Forbidden", http.StatusForbidden)
 			return
 		}

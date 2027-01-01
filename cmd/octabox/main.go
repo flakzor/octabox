@@ -26,7 +26,7 @@ import (
 	"time"
 )
 
-var version = "1.2.7"
+var version = "1.2.8"
 
 //go:embed web
 var webFS embed.FS
@@ -68,7 +68,7 @@ func main() {
 	configDir := flag.String("config-dir", defaultConfig, "каталог конфигурации")
 	listen := flag.String("listen", "", "адрес веб-интерфейса (переопределяет settings.json)")
 	setPasswordFlag := flag.Bool("set-password", false, "задать пароль панели через SSH")
-	lanInterface := flag.String("lan-interface", "br0", "устаревший параметр, сохранён для совместимости")
+	lanInterface := flag.String("lan-interface", "", "LAN-интерфейс веб-интерфейса; пусто — доступ по частным адресам и разрешённым подсетям")
 	showVersion := flag.Bool("version", false, "версия")
 	stopOrphan := flag.Bool("stop-orphan-core", false, "безопасно остановить оставшееся ядро")
 	enableAutostart := flag.Bool("enable-installed-autostart", false, "включить автозапуск при установке")
@@ -135,7 +135,7 @@ func main() {
 	}
 	server := &http.Server{
 		Addr:              addr,
-		Handler:           withBodyDeadlines(lanOnly(*lanInterface, app.hostGuard(app.routes())), standardBodyDeadlines),
+		Handler:           withBodyDeadlines(app.lanOnly(*lanInterface, app.hostGuard(app.routes())), standardBodyDeadlines),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       2 * time.Minute,
 	}
@@ -605,6 +605,12 @@ func (a *App) updateSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	incoming.WebAllowedHosts = hosts
+	subnets, err := normalizeWebAllowedSubnets(incoming.WebAllowedSubnets)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	incoming.WebAllowedSubnets = subnets
 	if incoming.Socks.Port == 0 {
 		incoming.Socks.Port = 1080
 	}
@@ -1019,6 +1025,25 @@ func (a *App) previewProfileLink(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]interface{}{"link": link})
 }
 
+func normalizeWebAllowedSubnets(list []string) ([]string, error) {
+	seen := map[string]bool{}
+	var out []string
+	for _, raw := range list {
+		s := strings.TrimSpace(raw)
+		if s == "" {
+			continue
+		}
+		_, n, err := net.ParseCIDR(s)
+		if err != nil {
+			return nil, fmt.Errorf("некорректная разрешённая подсеть: %q", raw)
+		}
+		if c := n.String(); !seen[c] {
+			seen[c] = true
+			out = append(out, c)
+		}
+	}
+	return out, nil
+}
 func normalizeWebAllowedHosts(list []string) ([]string, error) {
 	seen := map[string]bool{}
 	var out []string
