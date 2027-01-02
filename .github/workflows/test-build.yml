@@ -11,7 +11,7 @@ name: "Test build (candidate core 1.14.13, artifacts only)"
 
 on:
   push:
-    branches: [arena/b9d4169c-octabox]
+    branches: [arena/b9d4169c-octabox, "1.14.13"]
   workflow_dispatch:
 
 permissions:
