@@ -77,6 +77,7 @@ jobs:
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "publish=$PUBLISH" >> "$GITHUB_OUTPUT"
+          echo "force=$FORCE" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         if: steps.version.outputs.publish == 'true'
@@ -168,9 +169,27 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.version }}
+          FORCE: ${{ steps.version.outputs.force }}
         run: |
           set -eu
           TAG="v$VERSION"
+          # Guard against racing a tag-triggered run: both runs can
+          # pass the decide step before either publishes (the
+          # v1.3.0 assets were interleaved by exactly that). A
+          # main/schedule run stands down if the release appeared
+          # meanwhile or a tag run is active; a failed tag run
+          # leaves neither, so this run still publishes.
+          if [ "$FORCE" != "true" ]; then
+            if gh release view "$TAG" >/dev/null 2>&1; then
+              echo "Release $TAG was already published by a parallel run; skipping."
+              exit 0
+            fi
+            ACTIVE_TAG_RUNS=$(gh run list --workflow release.yml --branch "$TAG" --limit 5 --json status --jq '[.[] | select(.status == "in_progress" or .status == "pending" or .status == "queued")] | length')
+            if [ "${ACTIVE_TAG_RUNS:-0}" != "0" ]; then
+              echo "A tag-triggered run for $TAG is active and owns publishing; skipping."
+              exit 0
+            fi
+          fi
           IPK="build/releases/octabox_${VERSION}_aarch64-3.10.ipk"
           DEB="build/releases/octabox_${VERSION}_amd64.deb"
           SUMS="build/releases/SHA256SUMS.txt"
