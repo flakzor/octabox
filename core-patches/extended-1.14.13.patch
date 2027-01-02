@@ -222,6 +222,127 @@ index 58585a9..5bc43e5 100644
  
  	UsePlatformInterface() bool
  	OpenInterface(options *tun.Options, platformOptions option.TunPlatformOptions) (tun.Tun, error)
+diff --git a/adapter/provider.go b/adapter/provider.go
+new file mode 100644
+index 0000000..0f9ec95
+--- /dev/null
++++ b/adapter/provider.go
+@@ -0,0 +1,53 @@
++package adapter
++
++import (
++	"context"
++	"time"
++
++	"github.com/sagernet/sing-box/log"
++	"github.com/sagernet/sing/common/x/list"
++)
++
++// Provider interfaces kept from sing-box-extended: group outbounds
++// (selector/urltest), route references and the clash API provider
++// endpoints reference these types. No provider can be created in
++// this build (see adapter/provider.Manager), so Providers() is
++// always empty and these paths stay inert, matching upstream
++// behavior for configurations without providers.
++
++type Provider interface {
++	Lifecycle
++	Type() string
++	Tag() string
++	Outbounds() []Outbound
++	Outbound(tag string) (Outbound, bool)
++	UpdatedAt() time.Time
++	HealthCheck(ctx context.Context) (map[string]uint16, error)
++	RegisterCallback(callback ProviderUpdateCallback) *list.Element[ProviderUpdateCallback]
++	UnregisterCallback(element *list.Element[ProviderUpdateCallback])
++}
++
++type ProviderUpdater interface {
++	Update() error
++}
++
++type ProviderSubscriptionInfo interface {
++	SubscriptionInfo() SubscriptionInfo
++}
++
++type ProviderManager interface {
++	Lifecycle
++	Providers() []Provider
++	Get(tag string) (Provider, bool)
++	Remove(tag string) error
++	Create(ctx context.Context, router Router, logFactory log.Factory, tag string, providerType string, options any) error
++}
++
++type SubscriptionInfo struct {
++	Upload   int64
++	Download int64
++	Total    int64
++	Expire   int64
++}
++
++type ProviderUpdateCallback = func(tag string) error
+diff --git a/adapter/provider/manager.go b/adapter/provider/manager.go
+new file mode 100644
+index 0000000..e74eae4
+--- /dev/null
++++ b/adapter/provider/manager.go
+@@ -0,0 +1,43 @@
++package provider
++
++import (
++	"context"
++	"os"
++
++	"github.com/sagernet/sing-box/adapter"
++	"github.com/sagernet/sing-box/log"
++	E "github.com/sagernet/sing/common/exceptions"
++)
++
++var _ adapter.ProviderManager = (*Manager)(nil)
++
++// Manager is an inert adapter.ProviderManager: this build cannot
++// create providers (the provider subsystem was trimmed), so it
++// behaves exactly like an upstream build with no providers
++// configured. Group outbounds and route references consult it and
++// simply find nothing.
++type Manager struct{}
++
++func NewManager() *Manager {
++	return &Manager{}
++}
++
++func (m *Manager) Start(stage adapter.StartStage, scope *adapter.Scope) error {
++	return nil
++}
++
++func (m *Manager) Providers() []adapter.Provider {
++	return nil
++}
++
++func (m *Manager) Get(tag string) (adapter.Provider, bool) {
++	return nil, false
++}
++
++func (m *Manager) Remove(tag string) error {
++	return os.ErrInvalid
++}
++
++func (m *Manager) Create(ctx context.Context, router adapter.Router, logFactory log.Factory, tag string, providerType string, options any) error {
++	return E.New("providers are not supported in this build")
++}
+diff --git a/box.go b/box.go
+index f7a7ef4..7cf94d2 100644
+--- a/box.go
++++ b/box.go
+@@ -220,6 +220,8 @@ func New(options Options) (*Box, error) {
+ 	service.MustRegister[adapter.DNSTransportManager](ctx, dnsTransportManager)
+ 	service.MustRegister[adapter.ServiceManager](ctx, serviceManager)
+ 	service.MustRegister[adapter.CertificateProviderManager](ctx, certificateProviderManager)
++	providerManager := boxProvider.NewManager()
++	service.MustRegister[adapter.ProviderManager](ctx, providerManager)
+ 	dnsRouter, err := dns.NewRouter(ctx, logFactory, dnsOptions)
+ 	if err != nil {
+ 		return nil, E.Cause(err, "initialize DNS router")
 diff --git a/cmd/internal/update_desktop_version/main.go b/cmd/internal/update_desktop_version/main.go
 index ee8375d..7cfe878 100644
 --- a/cmd/internal/update_desktop_version/main.go
@@ -16150,99 +16271,6 @@ index a3d8bca..2c48e44 100644
  	return nil
  }
  
-diff --git a/service/profiler/service.go b/service/profiler/service.go
-new file mode 100644
-index 0000000..9b26783
---- /dev/null
-+++ b/service/profiler/service.go
-@@ -0,0 +1,87 @@
-+package profiler
-+
-+import (
-+	"context"
-+	"net/http"
-+	"net/http/pprof"
-+	runtimePprof "runtime/pprof"
-+	"strings"
-+
-+	"github.com/sagernet/sing-box/adapter"
-+	boxService "github.com/sagernet/sing-box/adapter/service"
-+	"github.com/sagernet/sing-box/common/listener"
-+	C "github.com/sagernet/sing-box/constant"
-+	"github.com/sagernet/sing-box/log"
-+	"github.com/sagernet/sing-box/option"
-+	E "github.com/sagernet/sing/common/exceptions"
-+	N "github.com/sagernet/sing/common/network"
-+
-+	"github.com/go-chi/chi/v5"
-+)
-+
-+func RegisterService(registry *boxService.Registry) {
-+	boxService.Register[option.ProfilerServiceOptions](registry, C.TypeProfiler, NewService)
-+}
-+
-+type Service struct {
-+	boxService.Adapter
-+	logger   log.ContextLogger
-+	listener *listener.Listener
-+	server   *http.Server
-+}
-+
-+func NewService(ctx context.Context, logger log.ContextLogger, tag string, options option.ProfilerServiceOptions) (adapter.Service, error) {
-+	return &Service{
-+		Adapter: boxService.NewAdapter(C.TypeProfiler, tag),
-+		logger:  logger,
-+		listener: listener.New(listener.Options{
-+			Context: ctx,
-+			Logger:  logger,
-+			Network: []string{N.NetworkTCP},
-+			Listen:  options.ListenOptions,
-+		}),
-+	}, nil
-+}
-+
-+func (s *Service) Start(stage adapter.StartStage, scope *adapter.Scope) error {
-+	if stage != adapter.StartStateStart {
-+		return nil
-+	}
-+	r := chi.NewMux()
-+	r.Route("/debug/pprof", func(r chi.Router) {
-+		r.HandleFunc("/", func(w http.ResponseWriter, req *http.Request) {
-+			if !strings.HasSuffix(req.URL.Path, "/") {
-+				http.Redirect(w, req, req.URL.Path+"/", http.StatusMovedPermanently)
-+				return
-+			}
-+			pprof.Index(w, req)
-+		})
-+		r.HandleFunc("/cmdline", pprof.Cmdline)
-+		r.HandleFunc("/profile", pprof.Profile)
-+		r.HandleFunc("/symbol", pprof.Symbol)
-+		r.HandleFunc("/trace", pprof.Trace)
-+		for _, p := range runtimePprof.Profiles() {
-+			name := p.Name()
-+			r.Handle("/"+name, pprof.Handler(name))
-+		}
-+		r.HandleFunc("/*", pprof.Index)
-+	})
-+
-+	s.server = &http.Server{
-+		Handler: r,
-+	}
-+	tcpListener, err := s.listener.ListenTCP()
-+	if err != nil {
-+		return err
-+	}
-+	scope.Add(s.listener.Close)
-+	scope.Add(s.server.Close)
-+	s.logger.Info("profiler listening at ", tcpListener.Addr())
-+	go func() {
-+		err := s.server.Serve(tcpListener)
-+		if err != nil && !E.IsClosed(err) {
-+			s.logger.Error(E.Cause(err, "serve profiler"))
-+		}
-+	}()
-+	return nil
-+}
 diff --git a/transport/openconnect/device_stack.go b/transport/openconnect/device_stack.go
 index 8c48184..380c2de 100644
 --- a/transport/openconnect/device_stack.go
