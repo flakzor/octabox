@@ -298,7 +298,6 @@ type Settings struct {
 	WebListen        string           `json:"webListen"`
 	WebAllowedHosts  []string         `json:"webAllowedHosts,omitempty"`
 	WebAllowedSubnets []string        `json:"webAllowedSubnets,omitempty"`
-	WebToken         string           `json:"webToken,omitempty"`
 	AutoStart        bool             `json:"autoStart"`
 	LogLevel         string           `json:"logLevel"`
 	UIFont           string           `json:"uiFont,omitempty"`

@@ -138,8 +138,10 @@ function fmtTime(t) {
   }
 }
 // Show the configured server-side transport, not the client traffic carried by it.
+// The returned text is HTML-escaped and safe to interpolate into
+// innerHTML; callers must not escape it again.
 function outboundEndpoint(server, ports) {
-  return `${server || '—'}:${ports || '—'}`;
+  return `${esc(server || '—')}:${esc(ports || '—')}`;
 }
 function outboundTransport(network) {
   switch (String(network || 'tcp').toLowerCase()) {
@@ -161,20 +163,20 @@ function outboundTransport(network) {
     case 'httpupgrade':
       return 'TCP · HTTPUpgrade';
     default:
-      return String(network);
+      return esc(String(network));
   }
 }
 function profileDetail(p) {
   if (p.trojan)
-    return `${outboundEndpoint(p.trojan.server, p.trojan.port)} · ${outboundTransport(p.trojan.network)} · ${(p.trojan.security || 'none').toUpperCase()}`;
+    return `${outboundEndpoint(p.trojan.server, p.trojan.port)} · ${outboundTransport(p.trojan.network)} · ${esc((p.trojan.security || 'none').toUpperCase())}`;
   if (p.anytls)
     return `${outboundEndpoint(p.anytls.server, p.anytls.port)} · TCP · TLS`;
   if (p.vmess)
     return 'Старый профиль: новые подключения этого типа больше не добавляются';
   if (p.vless)
-    return `${outboundEndpoint(p.vless.server, p.vless.port)} · ${outboundTransport(p.vless.network)} · ${(p.vless.security || 'none').toUpperCase()}`;
+    return `${outboundEndpoint(p.vless.server, p.vless.port)} · ${outboundTransport(p.vless.network)} · ${esc((p.vless.security || 'none').toUpperCase())}`;
   if (p.tuic)
-    return `${outboundEndpoint(p.tuic.server, p.tuic.port)} · UDP · QUIC · ${(p.tuic.congestionControl || 'cubic').toUpperCase()} · UDP relay: ${(p.tuic.udpRelayMode || 'native').toUpperCase()}`;
+    return `${outboundEndpoint(p.tuic.server, p.tuic.port)} · UDP · QUIC · ${esc((p.tuic.congestionControl || 'cubic').toUpperCase())} · UDP relay: ${esc((p.tuic.udpRelayMode || 'native').toUpperCase())}`;
   if (p.hysteria2) {
     const o = p.hysteria2,
       ports = o.ports || o.port;
@@ -198,7 +200,7 @@ function profileDetail(p) {
             (b) => String(b.protocol || '').toUpperCase() === protocol,
           )
         : [active];
-    return `${outboundEndpoint(o.server, selected.map((b) => b.port).join(', '))} · ${protocol || 'транспорт не указан'}`;
+    return `${outboundEndpoint(o.server, selected.map((b) => b.port).join(', '))} · ${esc(protocol || 'транспорт не указан')}`;
   }
   if (p.naive)
     return `${outboundEndpoint(p.naive.server, p.naive.port)} · ${p.naive.quic ? 'UDP · QUIC · HTTP/3' : 'TCP · HTTP/2'}`;
@@ -368,7 +370,7 @@ function render() {
     const el = document.createElement('div');
     el.className = 'profile' + (p.enabled ? '' : ' disabled');
     el.dataset.profileKey = p.id;
-    el.innerHTML = `<div class="profile-info"><div class="profile-icon">${endpointIcon('out')}</div><div class="profile-content"><div class="profile-heading"><h3>${esc(p.name)}</h3><span class="tag">${esc(p.type)}</span><span class="profile-state ${p.enabled ? 'enabled' : ''}">${p.enabled ? 'Включён' : 'Выключен'}</span></div><div class="meta">${esc(profileDetail(p))}</div><div class="meta updated">Обновлён ${fmtTime(p.updatedAt)}</div>${cardWarnings.length ? `<div class="warning">${cardWarnings.map(esc).join('<br>')}</div>` : ''}</div></div>
+    el.innerHTML = `<div class="profile-info"><div class="profile-icon">${endpointIcon('out')}</div><div class="profile-content"><div class="profile-heading"><h3>${esc(p.name)}</h3><span class="tag">${esc(p.type)}</span><span class="profile-state ${p.enabled ? 'enabled' : ''}">${p.enabled ? 'Включён' : 'Выключен'}</span></div><div class="meta">${profileDetail(p)}</div><div class="meta updated">Обновлён ${fmtTime(p.updatedAt)}</div>${cardWarnings.length ? `<div class="warning">${cardWarnings.map(esc).join('<br>')}</div>` : ''}</div></div>
       <div class="profile-inbounds"><div class="profile-inbounds-heading"><span>ПРИВЯЗАННЫЕ ВХОДЫ</span><span>${assigned.length}</span></div>${assigned.length ? `<div class="profile-inbound-list">${badges}</div>` : p.subscriptionId ? '' : '<p class="profile-inbound-empty">Нет прямых привязок</p>'}${p.subscriptionId ? `<p class="profile-group-membership">Участвует в подписке: ${esc((state.settings.subscriptions || []).find((s) => s.id === p.subscriptionId)?.name || 'Подписка')}${p.subscriptionMissing ? ' · не найден в подписке' : ''}</p>` : ''}${memberGroups.length ? `<p class="profile-group-membership">Участвует в группе: ${memberGroups.map((g) => esc(g.name)).join(', ')}</p>` : ''}</div>
       <div class="actions">
         <button type="button" class="switch-control profile-toggle" role="switch" aria-checked="${p.enabled}" aria-label="${p.enabled ? 'Выключить' : 'Включить'} профиль ${esc(p.name)}" data-act="toggle" data-id="${esc(p.id)}"></button>

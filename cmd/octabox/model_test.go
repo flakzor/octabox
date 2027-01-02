@@ -27,7 +27,6 @@ func TestStoreDefaultsAndPersistence(t *testing.T) {
 		t.Fatalf("unexpected tun defaults: %+v", s.Tun)
 	}
 	if err := store.UpdateSettings(func(s *Settings) {
-		s.WebToken = "new-secret-token"
 		s.Tun.AutoRedirect = false
 		s.Socks.Target = "direct"
 	}); err != nil {
@@ -41,7 +40,7 @@ func TestStoreDefaultsAndPersistence(t *testing.T) {
 		t.Fatalf("token not rotated: %q %v", token, err)
 	}
 	reopened := openTestStore(t, dir)
-	if reopened.Settings.Tun.AutoRedirect || reopened.Settings.Socks.Target != "direct" || reopened.Settings.WebToken != "new-secret-token" {
+	if reopened.Settings.Tun.AutoRedirect || reopened.Settings.Socks.Target != "direct" {
 		t.Fatalf("settings not persisted: %+v", reopened.Settings)
 	}
 }

@@ -63,7 +63,7 @@ function createImportUI({
       let previewHtml =
         '<p><b>Предварительная проверка — ещё не сохранено</b></p>';
       for (const p of preview.imported || [])
-        previewHtml += `<p>${esc(p.name)} · ${esc(p.type)} · ${esc(profileDetail(p))}${p.warnings?.length ? '<br>' + p.warnings.map(esc).join('<br>') : ''}</p>`;
+        previewHtml += `<p>${esc(p.name)} · ${esc(p.type)} · ${profileDetail(p)}${p.warnings?.length ? '<br>' + p.warnings.map(esc).join('<br>') : ''}</p>`;
       if (preview.errors?.length)
         previewHtml += `<p class="error">${preview.errors.map(esc).join('<br>')}</p>`;
       $('importResult').innerHTML = previewHtml;
