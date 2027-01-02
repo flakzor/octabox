@@ -19,7 +19,14 @@
    (provider/manager API — панель их не использует, сохранена
    архитектура upstream 1.14.13) и started-wait'ы роутера;
    портированы fallback-break в `resolveOutbound` и
-   `OverrideGateway` в `route/route.go`.
+   `OverrideGateway` в `route/route.go`. Интерфейсы
+   `adapter.Provider`/`ProviderManager` сохранены (на них ссылаются
+   group-outbound'ы, route references и clash API), но менеджер —
+   inert stub (`adapter/provider/manager.go`): провайдеры в сборке
+   не создаются, `Providers()` всегда пуст. Добавленный extended'ом
+   метод `Remove` в `adapter.OutboundManager` убран из интерфейса
+   под upstream-менеджер 1.14.13 (вызывающих нет); осиротевший
+   `service/profiler` удалён вместе с тегом `with_profiler`.
 2. **`version-marker.patch`** — строка `SBX-TUN-START-DOWN-EXCL-V1`
    в выводе `sing-box version`: runtime-доказательство, что
    start-down патч sing-tun вкомпилирован. На него опирается

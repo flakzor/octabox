@@ -331,10 +331,18 @@ index 0000000..e74eae4
 +	return E.New("providers are not supported in this build")
 +}
 diff --git a/box.go b/box.go
-index f7a7ef4..7cf94d2 100644
+index f7a7ef4..b3d3fd0 100644
 --- a/box.go
 +++ b/box.go
-@@ -220,6 +220,8 @@ func New(options Options) (*Box, error) {
+@@ -9,6 +9,7 @@ import (
+ 	boxCertificate "github.com/sagernet/sing-box/adapter/certificate"
+ 	"github.com/sagernet/sing-box/adapter/inbound"
+ 	"github.com/sagernet/sing-box/adapter/outbound"
++	boxProvider "github.com/sagernet/sing-box/adapter/provider"
+ 	boxService "github.com/sagernet/sing-box/adapter/service"
+ 	"github.com/sagernet/sing-box/common/certificate"
+ 	"github.com/sagernet/sing-box/common/dialer"
+@@ -220,6 +221,8 @@ func New(options Options) (*Box, error) {
  	service.MustRegister[adapter.DNSTransportManager](ctx, dnsTransportManager)
  	service.MustRegister[adapter.ServiceManager](ctx, serviceManager)
  	service.MustRegister[adapter.CertificateProviderManager](ctx, certificateProviderManager)
@@ -343,6 +351,15 @@ index f7a7ef4..7cf94d2 100644
  	dnsRouter, err := dns.NewRouter(ctx, logFactory, dnsOptions)
  	if err != nil {
  		return nil, E.Cause(err, "initialize DNS router")
+@@ -237,7 +240,7 @@ func New(options Options) (*Box, error) {
+ 	httpClientManager := httpclient.NewManager(ctx, logFactory.NewLogger("httpclient"), options.HTTPClients, routeOptions.DefaultHTTPClient)
+ 	service.MustRegister[adapter.HTTPClientManager](ctx, httpClientManager)
+ 	httpClientService := adapter.LifecycleService(httpClientManager)
+-	router := route.NewRouter(ctx, logFactory, routeOptions, dnsOptions)
++	router := route.NewRouter(ctx, logFactory, "router", routeOptions, dnsOptions)
+ 	service.MustRegister[adapter.Router](ctx, router)
+ 	err = router.Initialize(routeOptions.Rules, routeOptions.RuleSet)
+ 	if err != nil {
 diff --git a/cmd/internal/update_desktop_version/main.go b/cmd/internal/update_desktop_version/main.go
 index ee8375d..7cfe878 100644
 --- a/cmd/internal/update_desktop_version/main.go
@@ -6933,142 +6950,6 @@ index a867208..e07f305 100644
 +		server.logger.Notice("updated external UI")
  		render.JSON(w, r, render.M{"status": "ok"})
  	}
- }
-diff --git a/experimental/clashapi/provider.go b/experimental/clashapi/provider.go
-index 352b289..f2487e4 100644
---- a/experimental/clashapi/provider.go
-+++ b/experimental/clashapi/provider.go
-@@ -4,48 +4,78 @@ import (
- 	"context"
- 	"net/http"
- 
-+	"github.com/sagernet/sing-box/adapter"
-+	C "github.com/sagernet/sing-box/constant"
-+	"github.com/sagernet/sing/common/json/badjson"
-+
- 	"github.com/go-chi/chi/v5"
- 	"github.com/go-chi/render"
- )
- 
--func proxyProviderRouter() http.Handler {
-+func proxyProviderRouter(server *Server) http.Handler {
- 	r := chi.NewRouter()
--	r.Get("/", getProviders)
-+	r.Get("/", getProviders(server))
- 
- 	r.Route("/{name}", func(r chi.Router) {
--		r.Use(parseProviderName, findProviderByName)
--		r.Get("/", getProvider)
-+		r.Use(parseProviderName, findProviderByName(server))
-+		r.Get("/", getProvider(server))
- 		r.Put("/", updateProvider)
- 		r.Get("/healthcheck", healthCheckProvider)
- 	})
- 	return r
- }
- 
--func getProviders(w http.ResponseWriter, r *http.Request) {
--	render.JSON(w, r, render.M{
--		"providers": render.M{},
--	})
-+func getProviders(server *Server) func(w http.ResponseWriter, r *http.Request) {
-+	return func(w http.ResponseWriter, r *http.Request) {
-+		providerMap := make(render.M)
-+		for _, provider := range server.provider.Providers() {
-+			providerMap[provider.Tag()] = providerInfo(server, provider)
-+		}
-+		render.JSON(w, r, render.M{
-+			"providers": providerMap,
-+		})
-+	}
- }
- 
--func getProvider(w http.ResponseWriter, r *http.Request) {
--	/*provider := r.Context().Value(CtxKeyProvider).(provider.ProxyProvider)
--	render.JSON(w, r, provider)*/
--	render.NoContent(w, r)
-+func getProvider(server *Server) func(w http.ResponseWriter, r *http.Request) {
-+	return func(w http.ResponseWriter, r *http.Request) {
-+		provider := r.Context().Value(CtxKeyProvider).(adapter.Provider)
-+		render.JSON(w, r, providerInfo(server, provider))
-+	}
-+}
-+
-+func providerInfo(server *Server, p adapter.Provider) *badjson.JSONObject {
-+	var info badjson.JSONObject
-+	proxies := make([]*badjson.JSONObject, 0)
-+	for _, detour := range p.Outbounds() {
-+		proxies = append(proxies, proxyInfo(server, detour))
-+	}
-+	info.Put("type", "Proxy")                                // Proxy, Rule
-+	info.Put("vehicleType", C.ProviderDisplayName(p.Type())) // HTTP, File, Compatible
-+	info.Put("name", p.Tag())
-+	info.Put("proxies", proxies)
-+	info.Put("updatedAt", p.UpdatedAt())
-+	if p, ok := p.(adapter.ProviderSubscriptionInfo); ok {
-+		info.Put("subscriptionInfo", p.SubscriptionInfo())
-+	}
-+	return &info
- }
- 
- func updateProvider(w http.ResponseWriter, r *http.Request) {
--	/*provider := r.Context().Value(CtxKeyProvider).(provider.ProxyProvider)
--	if err := provider.Update(); err != nil {
--		render.Status(r, http.StatusServiceUnavailable)
--		render.JSON(w, r, newError(err.Error()))
--		return
--	}*/
-+	provider := r.Context().Value(CtxKeyProvider).(adapter.Provider)
-+	if provider, isUpdater := provider.(adapter.ProviderUpdater); isUpdater {
-+		if err := provider.Update(); err != nil {
-+			render.Status(r, http.StatusServiceUnavailable)
-+			render.JSON(w, r, newError(err.Error()))
-+			return
-+		}
-+	}
- 	render.NoContent(w, r)
- }
- 
- func healthCheckProvider(w http.ResponseWriter, r *http.Request) {
--	/*provider := r.Context().Value(CtxKeyProvider).(provider.ProxyProvider)
--	provider.HealthCheck()*/
-+	provider := r.Context().Value(CtxKeyProvider).(adapter.Provider)
-+	provider.HealthCheck(r.Context())
- 	render.NoContent(w, r)
- }
- 
-@@ -57,18 +87,19 @@ func parseProviderName(next http.Handler) http.Handler {
- 	})
- }
- 
--func findProviderByName(next http.Handler) http.Handler {
--	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
--		/*name := r.Context().Value(CtxKeyProviderName).(string)
--		providers := tunnel.ProxyProviders()
--		provider, exist := providers[name]
--		if !exist {*/
--		render.Status(r, http.StatusNotFound)
--		render.JSON(w, r, ErrNotFound)
--		//return
--		//}
-+func findProviderByName(server *Server) func(next http.Handler) http.Handler {
-+	return func(next http.Handler) http.Handler {
-+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-+			name := r.Context().Value(CtxKeyProviderName).(string)
-+			provider, exist := server.provider.Get(name)
-+			if !exist {
-+				render.Status(r, http.StatusNotFound)
-+				render.JSON(w, r, ErrNotFound)
-+				return
-+			}
- 
--		// ctx := context.WithValue(r.Context(), CtxKeyProvider, provider)
--		// next.ServeHTTP(w, r.WithContext(ctx))
--	})
-+			ctx := context.WithValue(r.Context(), CtxKeyProvider, provider)
-+			next.ServeHTTP(w, r.WithContext(ctx))
-+		})
-+	}
  }
 diff --git a/experimental/clashapi/proxies.go b/experimental/clashapi/proxies.go
 index 967c9f5..6cde394 100644
