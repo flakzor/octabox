@@ -184,7 +184,7 @@ index 1e9922e..1edb3d6 100644
  	}
  	return E.Errors(common.Filter(cleanupErrors, func(it error) bool {
 diff --git a/adapter/outbound.go b/adapter/outbound.go
-index 0a9f95d..acddb7a 100644
+index 0a9f95d..5fa77bc 100644
 --- a/adapter/outbound.go
 +++ b/adapter/outbound.go
 @@ -40,6 +40,7 @@ type FlowOutbound interface {
@@ -195,14 +195,6 @@ index 0a9f95d..acddb7a 100644
  }
  
  type OutboundManager interface {
-@@ -47,6 +48,7 @@ type OutboundManager interface {
- 	Outbounds() []Outbound
- 	Outbound(tag string) (Outbound, bool)
- 	Default() Outbound
-+	Remove(tag string) error
- 	Create(ctx context.Context, router Router, logger log.ContextLogger, tag string, outboundType string, options any) error
- 	CreateEndpoint(ctx context.Context, router Router, logger log.ContextLogger, tag string, endpointType string, options any) error
- }
 diff --git a/adapter/outbound/registry.go b/adapter/outbound/registry.go
 index 81fc062..94ebc52 100644
 --- a/adapter/outbound/registry.go
