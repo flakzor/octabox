@@ -5710,12 +5710,24 @@ function createMonitorUI({
     setBar(memBar, total > 0 ? 100 * (1 - free / total) : 0);
     let cpuText = '—',
       cpuPct = 0;
+    // Text and bar always show the same quantity. The load-average
+    // fallback used to print load1 (e.g. "0,45") while the bar showed
+    // load1/cores as a percent (~15% on 3 cores). Sub-10% values keep
+    // one decimal so a <1% reading does not collapse to "0%".
+    const formatCpuPct = (pct) => {
+      if (pct < 10)
+        return pct.toFixed(1).replace('.', ',').replace(',0', '') + '%';
+      return Math.round(pct) + '%';
+    };
     if (sys.cpuPercent != null && sys.cpuPercent >= 0) {
       cpuPct = sys.cpuPercent;
-      cpuText = Math.round(cpuPct) + '%';
+      cpuText = formatCpuPct(cpuPct);
     } else if (Number.isFinite(sys.load1)) {
-      cpuText = sys.load1.toFixed(2).replace('.', ',');
-      cpuPct = sys.cores > 0 ? (100 * sys.load1) / sys.cores : 0;
+      cpuPct =
+        sys.cores > 0
+          ? Math.min(100, Math.max(0, (100 * sys.load1) / sys.cores))
+          : 0;
+      cpuText = formatCpuPct(cpuPct);
     }
     setText(cpuEl, cpuText);
     setBar(cpuBar, cpuPct);

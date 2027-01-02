@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 )
 
 func TestSystemInfoEndpoint(t *testing.T) {
@@ -55,6 +56,33 @@ func TestCPUPercentBetween(t *testing.T) {
 	total, idle, ok := parseProcStatCPU("cpu  100 0 100 800 50 0 0 0 0 0\ncpu0 50 0 50 400 25 0 0 0 0 0\n")
 	if !ok || total != 1050 || idle != 850 {
 		t.Fatalf("stat total=%d idle=%d ok=%v", total, idle, ok)
+	}
+}
+
+func TestSampleCPUPercentAfterLongGap(t *testing.T) {
+	// Cold start has no previous sample -> -1 (UI load fallback), but a
+	// previous sample from long ago (status tab inactive, throttled
+	// timers) must still produce a percent averaged over the gap instead
+	// of -1: the fallback showed load average in the text while the bar
+	// rendered load/cores as a percent, so the two disagreed.
+	reset := func() {
+		cpuSample.Lock()
+		cpuSample.total, cpuSample.idle, cpuSample.at = 0, 0, time.Time{}
+		cpuSample.Unlock()
+	}
+	reset()
+	defer reset()
+	first := "cpu  100 0 100 750 50 0 0 0 0 0\n" // total 1000, idle 800
+	if got := sampleCPUPercent(first); got != -1 {
+		t.Fatalf("cold sample percent %v want -1", got)
+	}
+	cpuSample.Lock()
+	cpuSample.at = time.Now().Add(-time.Hour)
+	cpuSample.Unlock()
+	// Delta over the gap: 1000 ticks pass, 750 idle -> 25% busy.
+	second := "cpu  250 0 200 1450 100 0 0 0 0 0\n" // total 2000, idle 1550
+	if got := sampleCPUPercent(second); got != 25 {
+		t.Fatalf("percent after long gap %v want 25", got)
 	}
 }
 
