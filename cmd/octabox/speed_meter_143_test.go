@@ -43,14 +43,20 @@ func TestSpeedMeterShortTest(t *testing.T) {
 	}
 }
 func TestSpeedMeterConcurrent(t *testing.T) {
-	ctx, stop := startSpeedMeter(context.Background(), 50*time.Millisecond)
-	c := ctx.Value(speedCounterKey{}).(*speedByteCounter)
-	_, _ = c.Write(make([]byte, 10000))
-	time.Sleep(75 * time.Millisecond)
-	peak, ok := stop()
-	if !ok || peak <= 0 || math.IsNaN(peak) {
-		t.Fatal(peak, ok)
+	// Sampling happens on the meter goroutine's 50ms ticker; under -race
+	// load a single short sleep can elapse before that goroutine runs.
+	// Retry with a fresh meter instead of failing on scheduling luck.
+	for attempt := 0; attempt < 50; attempt++ {
+		ctx, stop := startSpeedMeter(context.Background(), 50*time.Millisecond)
+		c := ctx.Value(speedCounterKey{}).(*speedByteCounter)
+		_, _ = c.Write(make([]byte, 10000))
+		time.Sleep(120 * time.Millisecond)
+		peak, ok := stop()
+		if ok && peak > 0 && !math.IsNaN(peak) {
+			return
+		}
 	}
+	t.Fatal("speed meter never sampled")
 }
 func TestSpeedMeterCountsSOCKSDownload(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

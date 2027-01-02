@@ -40,7 +40,13 @@ func TestWatchdogRestartsUnexpectedExit(t *testing.T) {
 	if err := r.Stop(); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(500 * time.Millisecond)
+	waitFor(t, 5*time.Second, "core stopped", func() bool {
+		running, _, _, _ := r.Running()
+		return !running
+	})
+	// A planned stop must stay stopped: give a misbehaving watchdog
+	// several delay cycles to wrongly restart the core, then re-check.
+	time.Sleep(300 * time.Millisecond)
 	if running, _, _, _ := r.Running(); running {
 		t.Fatal("core restarted after planned stop")
 	}

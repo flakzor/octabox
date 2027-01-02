@@ -125,12 +125,20 @@ func TestUpdateLockInheritedByWorker(t *testing.T) {
 	}
 	defer func() { _ = cmd.Process.Kill(); _ = cmd.Wait() }()
 	lock.Close()
-	time.Sleep(100 * time.Millisecond)
-	other, err := updateLock(dir)
-	if err == nil {
+	// The child inherits the lock through ExtraFiles, but process
+	// startup time under -race load is not bounded by a fixed sleep:
+	// poll until taking the lock actually fails.
+	var other *os.File
+	waitFor(t, 10*time.Second, "worker retains update lock", func() bool {
+		var err error
+		other, err = updateLock(dir)
+		if err != nil {
+			return true
+		}
 		other.Close()
-		t.Fatal("worker did not retain lock")
-	}
+		other = nil
+		return false
+	})
 	if err = cmd.Wait(); err != nil {
 		t.Fatal(err)
 	}
