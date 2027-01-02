@@ -1,63 +1,52 @@
-name: Build core (extended 2.7.5 + mieru 3.41)
+name: "Build core (candidate: sing-box 1.14.13 + extended 2.7.5 patches + mieru 3.41)"
 
-# Builds the renewed sing-box-extended cores (sing-box 1.14.9 base,
-# extended-2.7.5 patches unchanged, mieru bumped 3.40 -> 3.41) from the
-# archived sources of release v1.0.0. Artifacts:
-# sing-box-amd64-mieru3.41 / sing-box-arm64-mieru3.41.
+# Builds candidate sing-box-extended cores from pristine upstream
+# (SagerNet/sing-box at $SINGBOX_TAG) plus the Octabox patch stack in
+# core-patches/, prepared by scripts/prepare-core-sources.sh.
+# Artifacts: sing-box-amd64-mieru3.41 / sing-box-arm64-mieru3.41.
+#
+# This workflow only builds candidates. Panel releases keep shipping
+# the cores pinned in release.yml until a candidate is promoted there
+# (see docs/CORE_BUILD.md, "Promotion checklist").
 
 on:
   push:
     paths:
       - ".github/workflows/build-core.yml"
+      - "core-patches/**"
+      - "scripts/prepare-core-sources.sh"
   workflow_dispatch:
 
 permissions:
   contents: read
 
 env:
-  CORE_VERSION: 1.14.9-extended-2.7.5-mieru3.41-localstats-upstream-sniff
-  CORE_TAGS: with_gvisor,with_quic,with_dhcp,with_wireguard,with_utls,with_acme,with_clash_api,with_tailscale,with_masque,with_mtproxy,with_ccm,with_ocm,with_trusttunnel,with_call,with_sudoku,with_cloudflared,with_naive_outbound,with_usbip,with_openvpn,with_openconnect,badlinkname,tfogo_checklinkname0,with_manager,with_admin_panel,with_profiler,with_v2ray_api
-  SOURCE_ARCHIVE: octabox-core-source-1.0.0.tar.gz
-  SOURCE_ARCHIVE_SHA256: aac6c55a88bbdd9fc8cd98652b505989db491f46b3a5a443d1cb2605bbc01f6a
+  SINGBOX_TAG: v1.14.13
+  SINGTUN_COMMIT: f1802ede657b
+  EXTENDED_PATCH: core-patches/extended-1.14.13.patch
+  CORE_VERSION: 1.14.13-extended-2.7.5-mieru3.41-localstats-upstream-sniff
+  CORE_TAGS: with_gvisor,with_quic,with_utls,with_clash_api,with_v2ray_api,with_trusttunnel,with_naive_outbound,badlinkname,tfogo_checklinkname0
   MIERU_VERSION: v3.41.0
   ZIG_SHA256: c61c5da6edeea14ca51ecd5e4520c6f4189ef5250383db33d01848293bfafe05
 
 jobs:
-  fetch-and-bump:
+  prepare-sources:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
           go-version: "1.26.4"
-      - name: Download and verify core sources from release v1.0.0
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -eu
-          gh release download v1.0.0 -p "$SOURCE_ARCHIVE" -D /tmp/src
-          echo "$SOURCE_ARCHIVE_SHA256  /tmp/src/$SOURCE_ARCHIVE" | sha256sum -c -
-          tar -xzf "/tmp/src/$SOURCE_ARCHIVE" -C .
-          ls third_party
-      - name: Bump mieru and tidy modules
-        working-directory: third_party/sing-box-extended
-        run: |
-          set +e
-          export GOTOOLCHAIN=local
-          go get "github.com/enfein/mieru/v3@$MIERU_VERSION" > /tmp/goget.log 2>&1; gec=$?
-          go mod tidy > /tmp/tidy.log 2>&1; tec=$?
-          grep -m 15 -v '^go: downloading' /tmp/goget.log /tmp/tidy.log | sed 's/^/::error::/' | head -15
-          echo "go get ec=$gec, tidy ec=$tec"
-          grep -n "enfein/mieru" go.mod
-          [ $gec -eq 0 ] && [ $tec -eq 0 ]
+      - name: Prepare patched core sources (upstream + core-patches)
+        run: sh scripts/prepare-core-sources.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: core-sources-mieru3.41
+          name: core-sources-next
           path: third_party
           retention-days: 7
 
   amd64:
-    needs: fetch-and-bump
+    needs: prepare-sources
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -75,7 +64,7 @@ jobs:
           clang-22 --version | head -1
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          name: core-sources-mieru3.41
+          name: core-sources-next
           path: third_party
       - name: Build amd64 core
         working-directory: third_party/sing-box-extended
@@ -103,7 +92,13 @@ jobs:
           fail=0
           grep -q -- '-localstats-' version.txt || { echo "::error::missing -localstats- marker"; fail=1; }
           grep -q 'SBX-TUN-START-DOWN-EXCL-V1' version.txt || { echo "::error::missing SBX-TUN-START-DOWN-EXCL-V1 marker"; fail=1; }
-          grep -q '1.14.9-extended-2.7.5-mieru3.41' version.txt || { echo "::error::missing 1.14.9-extended-2.7.5-mieru3.41 version"; fail=1; }
+          grep -q '1.14.13-extended-2.7.5-mieru3.41' version.txt || { echo "::error::missing 1.14.13-extended-2.7.5-mieru3.41 version"; fail=1; }
+          for t in with_gvisor with_quic with_utls with_clash_api with_v2ray_api with_trusttunnel with_naive_outbound; do
+            grep -qE "(^|,)${t}(,|$)" version.txt || { echo "::error::required tag missing in build: $t"; fail=1; }
+          done
+          for t in with_dhcp with_wireguard with_acme with_tailscale with_masque with_mtproxy with_ccm with_ocm with_call with_sudoku with_cloudflared with_usbip with_openvpn with_openconnect with_manager with_admin_panel with_profiler; do
+            if grep -qE "(^|,)${t}(,|$)" version.txt; then echo "::error::dropped tag present in build: $t"; fail=1; fi
+          done
           [ $vec -eq 0 ] || fail=1
           sha256sum sing-box-amd64 | tee sing-box-amd64.sha256 >> version.txt
           file sing-box-amd64
@@ -120,7 +115,7 @@ jobs:
           retention-days: 30
 
   arm64:
-    needs: fetch-and-bump
+    needs: prepare-sources
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -143,7 +138,7 @@ jobs:
           [ $vec -eq 0 ] || exit $vec
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          name: core-sources-mieru3.41
+          name: core-sources-next
           path: third_party
       - name: Build arm64 core
         working-directory: third_party/sing-box-extended
