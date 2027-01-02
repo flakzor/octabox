@@ -1,4 +1,4 @@
-Octabox 1.3.0 — third-party information
+Octabox 1.3.1 — third-party information
 
 The bundled sing-box-extended core is a modified build, based on upstream
 shtorm-7/sing-box-extended commit ec8956ae07d2c0103b19d56b02f0c798e802a68b.
