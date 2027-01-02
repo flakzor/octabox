@@ -101,12 +101,6 @@ func main() {
 	if err := store.Load(); err != nil {
 		log.Fatalf("загрузка конфигурации: %v", err)
 	}
-	// Legacy bearer tokens must never remain valid after the upgrade.
-	if store.Settings.WebToken != "" {
-		if err := store.UpdateSettings(func(s *Settings) { s.WebToken = "" }); err != nil {
-			log.Fatalf("удаление старого токена: %v", err)
-		}
-	}
 	if err := os.Remove(filepath.Join(*configDir, "token")); err != nil && !os.IsNotExist(err) {
 		log.Fatalf("удаление файла токена: %v", err)
 	}
@@ -320,7 +314,6 @@ func (a *App) state(w http.ResponseWriter, r *http.Request) {
 	_, tunErr := os.Stat("/dev/net/tun")
 	_, settingsOpkgErr := os.Stat(filepath.Join(a.store.dir, "settings.json-opkg"))
 	_, profilesOpkgErr := os.Stat(filepath.Join(a.store.dir, "profiles.json-opkg"))
-	settings.WebToken = ""
 	a.populateWarnings(profiles)
 	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"version":             version,
@@ -348,7 +341,6 @@ func (a *App) state(w http.ResponseWriter, r *http.Request) {
 
 func (a *App) exportData(w http.ResponseWriter, r *http.Request) {
 	settings, profiles := a.store.Snapshot()
-	settings.WebToken = ""
 	w.Header().Set("Content-Disposition", `attachment; filename="octabox-backup.json"`)
 	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"version":  version,
@@ -591,7 +583,6 @@ func (a *App) updateSettings(w http.ResponseWriter, r *http.Request) {
 	// Subscriptions are managed by dedicated endpoints, never overwritten by a stale settings form.
 	incoming.Subscriptions = previous.Subscriptions
 	incoming.PanelDisplay = previous.PanelDisplay
-	incoming.WebToken = ""
 	if incoming.WebListen == "" {
 		incoming.WebListen = "0.0.0.0:9090"
 	}
