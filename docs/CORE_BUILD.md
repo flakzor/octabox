@@ -5,13 +5,18 @@
 
 ## Продакшн-ядро и кандидат
 
-- **Продакшн** — то, что реально кладётся в релизы панели. Сейчас это
-  `1.14.9-extended-2.7.5-mieru3.41-localstats-upstream-sniff`,
+- **Продакшн** — то, что реально кладётся в релизы панели. На main
+  это по-прежнему `1.14.9-extended-2.7.5-mieru3.41-localstats-upstream-sniff`,
   собранное из замороженного архива исходников
   (`octabox-core-source-1.0.0.tar.gz` в релизе v1.0.0).
-  Ожидаемые SHA-256 (пины в `release.yml`, `scripts/build-ipk.sh`):
-  - ARM64: `1fc82ac9ad3f4d11d2a3c4d613e51fe3ca37826a25c7346b1d19fb367df03c1c`
-  - AMD64: `5ea82ef3d4de1b8c9cafaf020506fd46632b42d639caea0ce99db40226561688`
+  На этой тестовой ветке пины уже переведены на кандидат (см. ниже):
+  ветка собирает тестовые пакеты (workflow `test-build.yml`,
+  артефакты прогона, без публикации) для smoke-теста на железе.
+  В main это попадёт только отдельным promotion после успешной
+  проверки. Ожидаемые SHA-256 (пины в `release.yml`,
+  `scripts/build-ipk.sh`):
+  - ARM64: `9c4d7c758041031d7312e586be06c27c21ac7b30e7015eea2da52eeb3ba92bdb`
+  - AMD64: `696daca7410fcfd3875c21ae7b6c47e766cdec8dd4d456a8ec9d318a55dc56fb`
 - **Кандидат** — собирается workflow `build-core.yml` из pristine
   upstream по тегу плюс патчстек из `core-patches/` (скрипт
   `scripts/prepare-core-sources.sh`). Кандидат **не попадает** в
