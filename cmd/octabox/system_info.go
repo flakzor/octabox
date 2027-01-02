@@ -140,7 +140,11 @@ func sampleCPUPercent(stat string) float64 {
 	defer cpuSample.Unlock()
 	prevTotal, prevIdle, prevAt := cpuSample.total, cpuSample.idle, cpuSample.at
 	cpuSample.total, cpuSample.idle, cpuSample.at = total, idle, time.Now()
-	if prevAt.IsZero() || total <= prevTotal || time.Since(prevAt) > 30*time.Second {
+	// No staleness cutoff: after a long gap (status tab inactive, browser
+	// throttling timers) the delta is a smoothed average over the gap, but
+	// still the same quantity the UI bar renders. Returning -1 here made
+	// the UI fall back to load average, where text and bar disagreed.
+	if prevAt.IsZero() || total <= prevTotal {
 		return -1
 	}
 	return cpuPercentBetween(prevTotal, prevIdle, total, idle)
