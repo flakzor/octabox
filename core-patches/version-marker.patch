@@ -1,0 +1,14 @@
+diff --git a/cmd/sing-box/cmd_version.go b/cmd/sing-box/cmd_version.go
+index ab5ada2..818caff 100644
+--- a/cmd/sing-box/cmd_version.go
++++ b/cmd/sing-box/cmd_version.go
+@@ -60,5 +60,9 @@ func printVersion(cmd *cobra.Command, args []string) {
+ 		version += "CGO: disabled\n"
+ 	}
+ 
++	// Octabox patch (see core-patches/README.md in the panel repo):
++	// proves at runtime that the sing-tun start-down patch is compiled in.
++	version += "Octabox patches: SBX-TUN-START-DOWN-EXCL-V1\n"
++
+ 	os.Stdout.WriteString(version)
+ }

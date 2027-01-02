@@ -1,0 +1,17 @@
+--- a/tun_linux.go
++++ b/tun_linux.go
+@@ -324,10 +324,10 @@
+ 		return E.Cause(err, "find tun interface")
+ 	}
+ 
+-	err = netlink.LinkSetUp(tunLink)
+-	if err != nil {
+-		return E.Cause(err, "set tun up")
+-	}
++	// Octabox patch (start-down): deliberately leave the interface DOWN
++	// after creation. The panel guard owns IFF_UP/IFF_DOWN transitions
++	// via netlink and brings the link up only after outbound probes
++	// succeed, so the kernel never routes into a dead tunnel.
+ 
+ 	if t.options.EXP_ExternalConfiguration {
+ 		return nil
