@@ -2,7 +2,7 @@
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 sh "$ROOT/scripts/build-web.sh"
-VERSION=${VERSION:-1.3.0}
+VERSION=${VERSION:-1.3.1}
 ARCH=${ARCH:-aarch64-3.10}
 OUT=${OUT:-$ROOT/dist}
 BUILD=${BUILD:-$ROOT/build}
@@ -12,7 +12,7 @@ CORE="$ROOT/packaging/data/opt/libexec/octabox/sing-box-extended"
 [ -f "$CORE" ] || { echo "Missing the expected ARM64 core; see docs/CORE_BUILD.md" >&2; exit 1; }
 HELPER="$ROOT/packaging/data/opt/libexec/octabox/uninstall-self"
 [ -f "$HELPER" ] || { echo "Missing uninstall helper" >&2; exit 1; }
-EXPECTED_CORE_SHA256=1fc82ac9ad3f4d11d2a3c4d613e51fe3ca37826a25c7346b1d19fb367df03c1c
+EXPECTED_CORE_SHA256=9c4d7c758041031d7312e586be06c27c21ac7b30e7015eea2da52eeb3ba92bdb
 ACTUAL_CORE_SHA256=$(sha256sum "$CORE" | cut -d' ' -f1)
 [ "$ACTUAL_CORE_SHA256" = "$EXPECTED_CORE_SHA256" ] || { echo "Core checksum mismatch" >&2; exit 1; }
 mkdir -p "$OUT" "$BUILD"

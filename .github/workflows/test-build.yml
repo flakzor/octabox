@@ -1,0 +1,73 @@
+name: "Test build (candidate core 1.14.13, artifacts only)"
+
+# TEST-ONLY scaffolding for the dev-role branch arena/b9d4169c-octabox.
+# Builds panel test packages (ipk/deb) embedding the CANDIDATE core
+# (sing-box 1.14.13 + extended patches) taken from the latest
+# successful build-core run, verifies the pinned candidate SHA-256
+# values, and uploads the packages as workflow artifacts.
+# Nothing is published: no GitHub release, no tag, main untouched.
+# Delete this workflow when promotion is done via a clean PR to main,
+# or keep it if this branch itself is merged as the promotion.
+
+on:
+  push:
+    branches: [arena/b9d4169c-octabox, "1.14.13"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  CANDIDATE_ARM_SHA256: 9c4d7c758041031d7312e586be06c27c21ac7b30e7015eea2da52eeb3ba92bdb
+  CANDIDATE_AMD64_SHA256: 696daca7410fcfd3875c21ae7b6c47e766cdec8dd4d456a8ec9d318a55dc56fb
+
+concurrency:
+  group: test-build
+  cancel-in-progress: true
+
+jobs:
+  test-packages:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+      - name: Resolve panel version
+        run: |
+          set -eu
+          VERSION=$(sed -n 's/^var version = "\([^"]*\)"/\1/p' cmd/octabox/main.go)
+          [ -n "$VERSION" ] || { echo "::error::cannot determine version" >&2; exit 1; }
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "::notice::test package version: $VERSION"
+      - name: Stage candidate cores from latest successful build-core run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          RUN_ID=$(gh run list --workflow build-core.yml --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          [ -n "$RUN_ID" ] || { echo "::error::no successful build-core run found" >&2; exit 1; }
+          echo "::notice::taking candidate cores from build-core run $RUN_ID"
+          rm -rf /tmp/test-cores && mkdir -p /tmp/test-cores/arm /tmp/test-cores/amd
+          gh run download "$RUN_ID" -n sing-box-arm64-mieru3.41 -D /tmp/test-cores/arm
+          gh run download "$RUN_ID" -n sing-box-amd64-mieru3.41 -D /tmp/test-cores/amd
+          ARM_BIN=$(find /tmp/test-cores/arm -name 'sing-box-arm64' -type f | head -n 1)
+          AMD_BIN=$(find /tmp/test-cores/amd -name 'sing-box-amd64' -type f | head -n 1)
+          [ -n "$ARM_BIN" ] && [ -f "$ARM_BIN" ] || { echo "::error::candidate arm64 binary not found in artifact" >&2; exit 1; }
+          [ -n "$AMD_BIN" ] && [ -f "$AMD_BIN" ] || { echo "::error::candidate amd64 binary not found in artifact" >&2; exit 1; }
+          echo "$CANDIDATE_ARM_SHA256  $ARM_BIN" | sha256sum -c -
+          echo "$CANDIDATE_AMD64_SHA256  $AMD_BIN" | sha256sum -c -
+          mkdir -p packaging/data/opt/libexec/octabox build
+          install -m 0755 "$ARM_BIN" packaging/data/opt/libexec/octabox/sing-box-extended
+          install -m 0755 "$AMD_BIN" build/sing-box-ubuntu-amd64
+          echo "::notice::candidate cores staged and verified"
+      - name: Build test packages (ipk + deb)
+        run: sh scripts/build-both.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: octabox-test-${{ env.VERSION }}
+          path: build/releases/
+          if-no-files-found: error
+          retention-days: 30
