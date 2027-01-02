@@ -80,7 +80,7 @@ func TestSampleCPUPercentAfterLongGap(t *testing.T) {
 	cpuSample.at = time.Now().Add(-time.Hour)
 	cpuSample.Unlock()
 	// Delta over the gap: 1000 ticks pass, 750 idle -> 25% busy.
-	second := "cpu  200 0 200 1450 100 0 0 0 0 0\n" // total 2000, idle 1550
+	second := "cpu  250 0 200 1450 100 0 0 0 0 0\n" // total 2000, idle 1550
 	if got := sampleCPUPercent(second); got != 25 {
 		t.Fatalf("percent after long gap %v want 25", got)
 	}
